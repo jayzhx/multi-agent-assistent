@@ -22,7 +22,10 @@ from customer_support_chat.app.services.order_service import (
 from customer_support_chat.app.core.settings import get_settings
 from customer_support_chat.app.core.humanloop_manager import approvals_enabled
 from .core.user_data_manager import (
+    get_latest_user_session_id,
     get_user_session,
+    get_user_sessions,
+    session_belongs_to_user,
     sync_session_identity,
     update_user_chat_history,
     get_pending_action,
@@ -42,7 +45,10 @@ from .services.feishu_approval_service import (
     create_approval_instance,
     get_approval_instance,
 )
-from .services.feishu_approval_summary import summarize_action
+from .services.feishu_approval_summary import (
+    build_approval_details,
+    summarize_approval_details,
+)
 from .services.feishu_event_service import (
     FeishuEventMappingError,
     apply_feishu_status,
@@ -55,8 +61,15 @@ settings = get_settings()
 app = FastAPI()
 initialize_auth_schema()
 
+configured_origins = [
+    origin.strip()
+    for origin in settings.FRONTEND_ORIGINS.split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
+    allow_origins=configured_origins,
     allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?",
     allow_credentials=True,
     allow_methods=["*"],
@@ -110,9 +123,24 @@ def clear_auth_cookie(response: JSONResponse):
     response.delete_cookie("session_id")
 
 
+def apply_session_cookie(response: JSONResponse, session_id: str) -> None:
+    response.set_cookie(
+        key="session_id",
+        value=session_id,
+        httponly=True,
+        samesite="lax",
+        max_age=60 * 60 * 24 * 30,
+    )
+
+
 def build_public_pending_action(action: dict) -> dict:
     """为审批界面补充可读摘要，同时保留原始工具参数供执行。"""
-    return {**action, "approval_summary": summarize_action(action)}
+    approval_details = build_approval_details(action)
+    return {
+        **action,
+        "approval_summary": summarize_approval_details(approval_details),
+        "approval_details": approval_details,
+    }
 
 
 async def create_pending_approval(session_id: str, action: dict) -> dict:
@@ -143,9 +171,7 @@ def get_current_user(request: Request) -> dict:
     return current_user
 
 
-def get_session_data(current_user: dict = Depends(get_current_user)):
-    """Get or create session data for the current user."""
-    session_id = f"user-{current_user['id']}"
+def build_session_data(session_id: str, current_user: dict) -> dict:
     config = {
         "thread_id": session_id,
         "passenger_id": current_user["passenger_id"],
@@ -164,6 +190,20 @@ def get_session_data(current_user: dict = Depends(get_current_user)):
     }
 
 
+def get_session_data(
+    request: Request,
+    current_user: dict = Depends(get_current_user),
+):
+    """读取当前用户选中的会话，无效 Cookie 自动回退到最近会话。"""
+    requested_session_id = request.cookies.get("session_id")
+    session_id = requested_session_id
+    if not session_id or not session_belongs_to_user(session_id, current_user["id"]):
+        session_id = get_latest_user_session_id(current_user["id"])
+    if not session_id:
+        session_id = f"user-{current_user['id']}"
+    return build_session_data(session_id, current_user)
+
+
 @app.post("/auth/register")
 async def register(register_payload: RegisterPayload):
     """Create a user and start a logged-in session."""
@@ -178,7 +218,7 @@ async def register(register_payload: RegisterPayload):
 
     response = JSONResponse(content={"user": build_public_user(current_user)})
     apply_auth_cookie(response, current_user["id"])
-    response.set_cookie(key="session_id", value=f"user-{current_user['id']}", samesite="lax")
+    apply_session_cookie(response, f"user-{current_user['id']}")
     return response
 
 
@@ -191,7 +231,8 @@ async def login(auth_payload: AuthPayload):
 
     response = JSONResponse(content={"user": build_public_user(current_user)})
     apply_auth_cookie(response, current_user["id"])
-    response.set_cookie(key="session_id", value=f"user-{current_user['id']}", samesite="lax")
+    session_id = get_latest_user_session_id(current_user["id"]) or f"user-{current_user['id']}"
+    apply_session_cookie(response, session_id)
     return response
 
 
@@ -214,7 +255,11 @@ async def get_current_user_endpoint(request: Request):
         "authenticated": True,
         "user": build_public_user(current_user),
     })
-    response.set_cookie(key="session_id", value=f"user-{current_user['id']}", samesite="lax")
+    requested_session_id = request.cookies.get("session_id")
+    session_id = requested_session_id
+    if not session_id or not session_belongs_to_user(session_id, current_user["id"]):
+        session_id = get_latest_user_session_id(current_user["id"]) or f"user-{current_user['id']}"
+    apply_session_cookie(response, session_id)
     return response
 
 @app.get("/")
@@ -234,7 +279,48 @@ async def get_session_endpoint(session_data: dict = Depends(get_session_data)):
         "chat_history": session_data["user_data"].get("chat_history", []),
         "approvals_enabled": settings.ENABLE_APPROVALS,
     })
-    response.set_cookie(key="session_id", value=session_data["session_id"])
+    apply_session_cookie(response, session_data["session_id"])
+    return response
+
+
+@app.get("/sessions")
+async def get_sessions_endpoint(session_data: dict = Depends(get_session_data)):
+    """返回当前用户的全部会话。"""
+    return JSONResponse(content={
+        "sessions": get_user_sessions(session_data["user"]["id"]),
+        "active_session_id": session_data["session_id"],
+    })
+
+
+@app.post("/sessions")
+async def create_session_endpoint(current_user: dict = Depends(get_current_user)):
+    """创建并激活一个新的独立会话。"""
+    session_id = f"user-{current_user['id']}-{uuid.uuid4().hex}"
+    session_data = build_session_data(session_id, current_user)
+    response = JSONResponse(content={
+        "session_id": session_id,
+        "chat_history": session_data["user_data"].get("chat_history", []),
+        "approvals_enabled": settings.ENABLE_APPROVALS,
+    })
+    apply_session_cookie(response, session_id)
+    return response
+
+
+@app.post("/sessions/{session_id}/activate")
+async def activate_session_endpoint(
+    session_id: str,
+    current_user: dict = Depends(get_current_user),
+):
+    """校验归属后切换当前会话。"""
+    if not session_belongs_to_user(session_id, current_user["id"]):
+        raise HTTPException(status_code=404, detail="会话不存在或不属于当前用户。")
+    session_data = build_session_data(session_id, current_user)
+    response = JSONResponse(content={
+        "session_id": session_id,
+        "chat_history": session_data["user_data"].get("chat_history", []),
+        "approvals_enabled": settings.ENABLE_APPROVALS,
+    })
+    apply_session_cookie(response, session_id)
     return response
 
 @app.post("/chat")

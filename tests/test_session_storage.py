@@ -9,7 +9,9 @@ from web_app.app.core.user_data_manager import (
     get_operation_log,
     get_pending_action,
     get_user_session,
+    get_user_sessions,
     resolve_pending_action,
+    session_belongs_to_user,
     set_pending_action,
     sync_session_identity,
     update_user_chat_history,
@@ -67,6 +69,28 @@ class PostgreSQLSessionStorageTests(unittest.TestCase):
                 status, decision = cursor.fetchone()
         self.assertEqual(status, "approved")
         self.assertEqual(decision, "approve")
+
+    def test_multiple_sessions_are_listed_and_isolated(self):
+        second_session_id = f"{self.session_id}-second"
+        second_config = {**self.config, "thread_id": second_session_id}
+        sync_session_identity(self.session_id, self.user, self.config)
+        sync_session_identity(second_session_id, self.user, second_config)
+        update_user_chat_history(self.session_id, "查询宝安酒店", "找到一家酒店")
+        update_user_chat_history(second_session_id, "查询深圳航班", "找到两个航班")
+
+        sessions = get_user_sessions(self.user["id"])
+
+        self.assertEqual({item["session_id"] for item in sessions}, {
+            self.session_id,
+            second_session_id,
+        })
+        self.assertEqual(
+            {item["title"] for item in sessions},
+            {"查询宝安酒店", "查询深圳航班"},
+        )
+        self.assertEqual(get_user_session(self.session_id)["chat_history"][0]["user_message"], "查询宝安酒店")
+        self.assertEqual(get_user_session(second_session_id)["chat_history"][0]["user_message"], "查询深圳航班")
+        self.assertTrue(session_belongs_to_user(second_session_id, self.user["id"]))
 
 
 if __name__ == "__main__":

@@ -14,7 +14,7 @@ from vectorizer.app.vectordb.vectordb import VectorDB
 
 
 excursions_vectordb = VectorDB(
-    table_name="trip_recommendations",
+    table_name="trip_products",
     collection_name="excursions_collection",
 )
 
@@ -33,21 +33,29 @@ def search_trip_recommendations(query: str, limit: int = 2) -> List[Dict]:
     recommendations = []
     for result in search_results:
         payload = result.payload
+        payload_id = int(payload.get("product_id") or payload["id"])
         with get_connection() as conn:
             with conn.cursor() as cursor:
                 cursor.execute(
                     """
-                    SELECT t.id, t.name, t.location, t.keywords, t.details,
-                           t.booked,
+                    SELECT p.id, p.name, tp.location, tp.keywords, tp.details,
+                           EXISTS (
+                               SELECT 1
+                               FROM trip_orders detail
+                               JOIN orders o ON o.id = detail.order_id
+                               WHERE detail.trip_product_id = p.id
+                                 AND o.status IN ('pending', 'processing', 'confirmed')
+                           ) AS booked,
                            p.base_amount_minor, p.currency
-                    FROM trip_recommendations t
-                    JOIN products p
-                      ON p.product_type = 'trip'
-                     AND p.external_product_id = %s
-                     AND p.active = TRUE
-                    WHERE t.id = %s
+                    FROM products p
+                    JOIN trip_products tp ON tp.product_id = p.id
+                    WHERE p.product_type = 'trip'
+                      AND p.active = TRUE
+                      AND (p.id = %s OR p.external_product_id = %s)
+                    ORDER BY CASE WHEN p.id = %s THEN 0 ELSE 1 END
+                    LIMIT 1
                     """,
-                    (f"legacy-trip-{payload['id']}", payload["id"]),
+                    (payload_id, f"legacy-trip-{payload_id}", payload_id),
                 )
                 recommendation = cursor.fetchone()
         if recommendation is None:

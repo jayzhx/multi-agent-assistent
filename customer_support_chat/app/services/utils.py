@@ -10,6 +10,21 @@ from customer_support_chat.app.core.state import State
 settings = get_settings()
 
 
+def normalize_location_keyword(value: str) -> str:
+    """提取城市或行政区核心名称，用于数据库模糊匹配。"""
+    normalized = value.strip()
+    original = normalized
+    for prefix in ("深圳市", "深圳"):
+        if normalized.startswith(prefix):
+            normalized = normalized[len(prefix):]
+            break
+    for suffix in ("国际机场", "机场", "市", "区", "县"):
+        if normalized.endswith(suffix):
+            normalized = normalized[:-len(suffix)]
+            break
+    return normalized or original
+
+
 def create_entry_node(assistant_name: str, new_dialog_state: str) -> Callable:
     def entry_node(state: State) -> dict:
         # 处理消息中的全部工具调用，而不只是第一个

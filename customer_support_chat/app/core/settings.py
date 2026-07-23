@@ -39,6 +39,8 @@ class Config:
     DATABASE_NAME: str = environ.get("DATABASE_NAME", "multi_agent")
     DATABASE_USER: str = environ.get("DATABASE_USER", "postgres")
     DATABASE_PASSWORD: str = environ.get("DATABASE_PASSWORD", "")
+    DATABASE_SCHEMA: str = environ.get("DATABASE_SCHEMA", "travel")
+    FRONTEND_ORIGINS: str = environ.get("FRONTEND_ORIGINS", "")
     QDRANT_URL: str = environ.get("QDRANT_URL", "http://localhost:6333")
     QDRANT_KEY: str = environ.get("QDRANT_KEY", "")
     RECREATE_COLLECTIONS: bool = environ.get("RECREATE_COLLECTIONS", "False")

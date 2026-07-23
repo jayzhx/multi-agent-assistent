@@ -173,7 +173,9 @@ input {
 .dashboard-shell {
   display: grid;
   grid-template-columns: 360px minmax(0, 1fr);
-  min-height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .workspace-sidebar {
@@ -184,7 +186,9 @@ input {
   background: rgba(255, 255, 255, 0.86);
   border-right: 1px solid rgba(227, 232, 242, 0.95);
   backdrop-filter: blur(20px);
-  overflow: auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .sidebar-head,
@@ -238,8 +242,7 @@ input {
 .section-heading,
 .conversation-header,
 .composer-footer,
-.tool-topline,
-.history-topline {
+.tool-topline {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -253,8 +256,7 @@ input {
 
 .section-heading span,
 .conversation-badge,
-.tool-topline span,
-.history-topline span {
+.tool-topline span {
   color: var(--muted-soft);
   font-size: 12px;
 }
@@ -268,7 +270,6 @@ input {
 
 .metric-card,
 .context-card,
-.history-card,
 .tool-card,
 .message-bubble,
 .message-empty {
@@ -328,7 +329,6 @@ input {
   color: var(--green);
 }
 
-.history-list,
 .tool-list,
 .order-list {
   display: grid;
@@ -336,7 +336,6 @@ input {
   margin-top: 14px;
 }
 
-.history-card,
 .tool-card,
 .order-card {
   padding: 14px;
@@ -415,27 +414,104 @@ input {
   color: var(--muted);
 }
 
-.history-card p,
-.history-card small,
 .tool-card p {
   margin: 0;
   line-height: 1.6;
   white-space: pre-wrap;
 }
 
-.history-card p {
-  font-weight: 600;
-}
-
-.history-card small,
 .tool-card p {
   color: var(--muted);
 }
 
-.history-divider {
-  height: 1px;
-  margin: 10px 0;
-  background: var(--line-strong);
+.session-section {
+  flex: 0 0 auto;
+}
+
+.new-session-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 8px 10px;
+  background: #ffffff;
+  color: var(--accent-deep);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.new-session-button:disabled,
+.session-item:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.session-list {
+  display: grid;
+  gap: 4px;
+  max-height: min(36dvh, 320px);
+  margin-top: 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.session-item {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 8px 10px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.session-item:hover:not(:disabled),
+.session-item.active {
+  border-color: var(--line-strong);
+  background: var(--accent-soft);
+}
+
+.session-item.active {
+  color: var(--accent-deep);
+}
+
+.session-item-copy {
+  min-width: 0;
+}
+
+.session-item-copy strong,
+.session-item-copy small {
+  display: block;
+}
+
+.session-item-copy strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-item-copy small {
+  margin-top: 3px;
+  color: var(--muted-soft);
+}
+
+.session-count {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #d94335;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
 }
 
 .sidebar-empty {
@@ -471,7 +547,10 @@ input {
   display: flex;
   flex-direction: column;
   gap: 20px;
+  min-width: 0;
+  min-height: 0;
   padding: 28px;
+  overflow: hidden;
 }
 
 .stage-hero {
@@ -509,9 +588,10 @@ input {
 }
 
 .conversation-card {
+  flex: 1;
   display: flex;
   flex-direction: column;
-  min-height: calc(100vh - 176px);
+  min-height: 0;
   padding: 22px;
 }
 
@@ -526,10 +606,12 @@ input {
 
 .message-feed {
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 16px;
   overflow: auto;
+  overscroll-behavior: contain;
   padding-right: 4px;
 }
 
@@ -570,9 +652,11 @@ input {
 }
 
 .message-row.user .message-bubble {
-  background: linear-gradient(135deg, #1d8b84 0%, #146d79 100%);
-  color: #f4fffe;
-  border-color: rgba(20, 109, 121, 0.2);
+  width: fit-content;
+  max-width: min(920px, calc(100% - 52px));
+  background: rgb(235, 245, 255);
+  color: var(--text);
+  border-color: #dbeafe;
 }
 
 .message-row.assistant .message-bubble {
@@ -740,6 +824,73 @@ input {
   background: var(--panel-muted);
 }
 
+.approval-details {
+  display: grid;
+  gap: 18px;
+  margin-top: 18px;
+}
+
+.approval-detail {
+  padding: 16px 0 0;
+  border-top: 1px solid var(--line-strong);
+}
+
+.approval-detail-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.approval-detail-heading span {
+  color: var(--muted-soft);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.approval-detail-heading strong {
+  color: var(--accent-deep);
+  font-size: 17px;
+}
+
+.approval-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  margin: 14px 0 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--line);
+}
+
+.approval-field-grid div {
+  min-width: 0;
+  padding: 12px 14px;
+  background: #ffffff;
+}
+
+.approval-field-grid dt {
+  color: var(--muted-soft);
+  font-size: 12px;
+}
+
+.approval-field-grid dd {
+  margin: 5px 0 0;
+  color: var(--text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.approval-field-grid .amount-field {
+  background: #effaf4;
+}
+
+.approval-field-grid .amount-field dd {
+  color: var(--green);
+  font-size: 16px;
+}
+
 .approval-summary p {
   margin: 8px 0 0;
   color: var(--muted);
@@ -812,15 +963,28 @@ input {
 
   .dashboard-shell {
     grid-template-columns: 1fr;
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
   }
 
   .workspace-sidebar {
+    max-height: none;
     border-right: none;
     border-bottom: 1px solid rgba(227, 232, 242, 0.95);
   }
 
   .conversation-card {
-    min-height: auto;
+    min-height: 70dvh;
+  }
+
+  .conversation-stage {
+    min-height: 100dvh;
+    overflow: visible;
+  }
+
+  .message-feed {
+    max-height: 60dvh;
   }
 }
 
@@ -864,8 +1028,14 @@ input {
   }
 
   .order-filters,
-  .detail-grid {
+  .detail-grid,
+  .approval-field-grid {
     grid-template-columns: 1fr;
+  }
+
+  .approval-detail-heading {
+    align-items: flex-start;
+    flex-direction: column;
   }
 
   .detail-heading,

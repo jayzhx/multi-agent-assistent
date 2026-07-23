@@ -116,6 +116,59 @@ def get_user_session(session_id: str) -> Dict[str, Any]:
     }
 
 
+def session_belongs_to_user(session_id: str, user_id: int) -> bool:
+    """检查会话是否属于当前登录用户。"""
+    with get_connection() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "SELECT 1 FROM user_sessions WHERE session_id = %s AND user_id = %s",
+                (session_id, user_id),
+            )
+            return cursor.fetchone() is not None
+
+
+def get_user_sessions(user_id: int) -> List[Dict[str, Any]]:
+    """返回用户的会话列表，标题取第一条用户消息。"""
+    with get_connection(rows_as_dict=True) as conn:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT s.session_id,
+                       COALESCE(first_message.user_message, '新对话') AS title,
+                       COUNT(h.id) AS message_count,
+                       COALESCE(MAX(h.created_at), s.created_at) AS updated_at
+                FROM user_sessions s
+                LEFT JOIN chat_history h ON h.session_id = s.session_id
+                LEFT JOIN LATERAL (
+                    SELECT user_message
+                    FROM chat_history
+                    WHERE session_id = s.session_id
+                    ORDER BY created_at, id
+                    LIMIT 1
+                ) first_message ON TRUE
+                WHERE s.user_id = %s
+                GROUP BY s.session_id, s.created_at, first_message.user_message
+                ORDER BY updated_at DESC, s.session_id DESC
+                """,
+                (user_id,),
+            )
+            rows = cursor.fetchall()
+    return [
+        {
+            "session_id": row["session_id"],
+            "title": row["title"][:24],
+            "message_count": row["message_count"],
+            "updated_at": serialize_time(row["updated_at"]),
+        }
+        for row in rows
+    ]
+
+
+def get_latest_user_session_id(user_id: int) -> Optional[str]:
+    sessions = get_user_sessions(user_id)
+    return sessions[0]["session_id"] if sessions else None
+
+
 def sync_session_identity(
     session_id: str,
     user_profile: Dict[str, Any],

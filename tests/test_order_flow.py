@@ -40,6 +40,7 @@ with patch("qdrant_client.QdrantClient.get_collections") as get_collections:
     from web_app.app.services.feishu_long_connection import build_event_handler
     from customer_support_chat.app.services.tools.cars import cars_vectordb, search_car_rentals
     from customer_support_chat.app.services.tools.excursions import excursions_vectordb, search_trip_recommendations
+    from customer_support_chat.app.services.tools.flights import flights_vectordb, search_flights
     from customer_support_chat.app.services.tools.hotels import hotels_vectordb, search_hotels
 
 
@@ -72,32 +73,12 @@ class OrderFlowRegressionTests(unittest.IsolatedAsyncioTestCase):
                 }
             ]
         }
-        with get_connection() as conn:
-            with conn.cursor() as cursor:
-                cursor.execute("SELECT booked, owner_passenger_id, checkin_date, checkout_date FROM hotels WHERE id = 1")
-                self.hotel_state = cursor.fetchone()
-                cursor.execute("SELECT booked, owner_passenger_id, start_date, end_date FROM car_rentals WHERE id = 1")
-                self.car_state = cursor.fetchone()
-                cursor.execute("SELECT booked FROM trip_recommendations WHERE id = 1")
-                self.trip_state = cursor.fetchone()
 
     def tearDown(self):
         user_ids = [user["id"] for user in self.users]
         with get_connection() as conn:
             with conn.cursor() as cursor:
                 cursor.execute("DELETE FROM orders WHERE user_id = ANY(%s)", (user_ids,))
-                cursor.execute(
-                    "UPDATE hotels SET booked = %s, owner_passenger_id = %s, checkin_date = %s, checkout_date = %s WHERE id = 1",
-                    self.hotel_state,
-                )
-                cursor.execute(
-                    "UPDATE car_rentals SET booked = %s, owner_passenger_id = %s, start_date = %s, end_date = %s WHERE id = 1",
-                    self.car_state,
-                )
-                cursor.execute(
-                    "UPDATE trip_recommendations SET booked = %s WHERE id = 1",
-                    self.trip_state,
-                )
                 cursor.execute("DELETE FROM user_sessions WHERE user_id = ANY(%s)", (user_ids,))
                 cursor.execute("DELETE FROM users WHERE id = ANY(%s)", (user_ids,))
 
@@ -181,6 +162,30 @@ class OrderFlowRegressionTests(unittest.IsolatedAsyncioTestCase):
             orders[0]["order_no"],
             list_user_orders(self.users[0]["id"])[0]["order_no"],
         )
+
+    async def test_session_api_creates_switches_and_checks_ownership(self):
+        own_session = self.build_session(self.users[0])
+        other_session = self.build_session(self.users[1])
+        sync_session_identity(own_session["session_id"], self.users[0], own_session["config"])
+        sync_session_identity(other_session["session_id"], self.users[1], other_session["config"])
+
+        with TestClient(app) as client:
+            client.cookies.set("auth_token", create_auth_token(self.users[0]["id"]))
+            client.cookies.set("session_id", own_session["session_id"])
+            create_response = client.post("/sessions")
+            created_session_id = create_response.json()["session_id"]
+            list_response = client.get("/sessions")
+            activate_response = client.post(f"/sessions/{own_session['session_id']}/activate")
+            forbidden_response = client.post(f"/sessions/{other_session['session_id']}/activate")
+
+        self.assertEqual(create_response.status_code, 200)
+        self.assertEqual(list_response.json()["active_session_id"], created_session_id)
+        self.assertIn(
+            created_session_id,
+            {item["session_id"] for item in list_response.json()["sessions"]},
+        )
+        self.assertEqual(activate_response.status_code, 200)
+        self.assertEqual(forbidden_response.status_code, 404)
 
     async def approve_tool(self, tool_name, args):
         self.pending_action = {
@@ -364,15 +369,22 @@ class OrderFlowRegressionTests(unittest.IsolatedAsyncioTestCase):
             order["order_no"],
             pending_response.json()["pending_action"]["approval_summary"],
         )
+        approval_detail = pending_response.json()["pending_action"]["approval_details"][0]
+        self.assertEqual(approval_detail["action_type"], "cancel_hotel")
+        self.assertEqual(approval_detail["title"], "取消酒店订单")
+        self.assertIn(
+            {"label": "订单号", "value": order["order_no"]},
+            approval_detail["fields"],
+        )
         self.assertIn("已成功取消", approval_response.json()["response"])
         self.assertEqual(cancelled_response.json()["order"]["status"], "cancelled")
 
     async def test_vector_search_uses_postgresql_dynamic_status(self):
-        with get_connection() as conn:
-            with conn.cursor() as cursor:
-                cursor.execute("UPDATE hotels SET booked = TRUE WHERE id = 1")
-                cursor.execute("UPDATE car_rentals SET booked = TRUE WHERE id = 1")
-                cursor.execute("UPDATE trip_recommendations SET booked = TRUE WHERE id = 1")
+        passenger_id = self.users[0]["passenger_id"]
+        start_date = date.today() + timedelta(days=30)
+        create_hotel_order(1, passenger_id, start_date, start_date + timedelta(days=1))
+        create_car_order(1, passenger_id, start_date, start_date + timedelta(days=1))
+        create_trip_order(1, passenger_id)
 
         stale_payloads = {
             "hotel": {"id": 1, "content": "酒店固定介绍", "booked": False},
@@ -399,6 +411,76 @@ class OrderFlowRegressionTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(hotel["booked"])
         self.assertTrue(car["booked"])
         self.assertTrue(trip["booked"])
+
+    async def test_location_filters_exclude_other_districts(self):
+        with get_connection() as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    "SELECT product_id FROM hotel_products WHERE location ILIKE %s LIMIT 1",
+                    ("%宝安%",),
+                )
+                matching_hotel_id = cursor.fetchone()[0]
+                cursor.execute(
+                    "SELECT product_id FROM hotel_products WHERE location NOT ILIKE %s LIMIT 1",
+                    ("%宝安%",),
+                )
+                other_hotel_id = cursor.fetchone()[0]
+                cursor.execute(
+                    "SELECT product_id FROM car_products WHERE location ILIKE %s LIMIT 1",
+                    ("%宝安%",),
+                )
+                matching_car_id = cursor.fetchone()[0]
+                cursor.execute(
+                    "SELECT product_id FROM car_products WHERE location NOT ILIKE %s LIMIT 1",
+                    ("%宝安%",),
+                )
+                other_car_id = cursor.fetchone()[0]
+
+        with patch.object(
+            hotels_vectordb,
+            "search",
+            return_value=[
+                SimpleNamespace(payload={"product_id": other_hotel_id, "content": "其他区酒店"}, score=0.95),
+                SimpleNamespace(payload={"product_id": matching_hotel_id, "content": "宝安区酒店"}, score=0.9),
+            ],
+        ), patch.object(
+            cars_vectordb,
+            "search",
+            return_value=[
+                SimpleNamespace(payload={"product_id": other_car_id, "content": "其他区租车"}, score=0.95),
+                SimpleNamespace(payload={"product_id": matching_car_id, "content": "宝安区租车"}, score=0.9),
+            ],
+        ):
+            hotels = search_hotels.invoke({"query": "宝安住宿", "location": "深圳市宝安区", "limit": 5})
+            cars = search_car_rentals.invoke({"query": "宝安租车", "location": "宝安区", "limit": 5})
+
+        self.assertEqual([item["id"] for item in hotels], [matching_hotel_id])
+        self.assertEqual([item["id"] for item in cars], [matching_car_id])
+
+    async def test_flight_departure_alias_is_a_strict_filter(self):
+        with get_connection() as conn:
+            with conn.cursor() as cursor:
+                cursor.execute("SELECT product_id FROM flight_products WHERE departure_airport = 'SZX' LIMIT 1")
+                shenzhen_flight_id = cursor.fetchone()[0]
+                cursor.execute("SELECT product_id FROM flight_products WHERE departure_airport <> 'SZX' LIMIT 1")
+                other_flight_id = cursor.fetchone()[0]
+
+        with patch.object(
+            flights_vectordb,
+            "search",
+            return_value=[
+                SimpleNamespace(payload={"product_id": other_flight_id, "content": "其他城市出发"}, score=0.95),
+                SimpleNamespace(payload={"product_id": shenzhen_flight_id, "content": "深圳出发"}, score=0.9),
+            ],
+        ):
+            flights = search_flights.invoke({
+                "query": "深圳出发的航班",
+                "departure": "深圳宝安机场",
+                "limit": 5,
+            })
+
+        self.assertEqual([item["flight_id"] for item in flights], [shenzhen_flight_id])
+        self.assertTrue(all(item["departure_airport"] == "SZX" for item in flights))
 
     async def test_supplier_failure_marks_order_failed_and_records_attempt(self):
         failing_gateway = SimpleNamespace(

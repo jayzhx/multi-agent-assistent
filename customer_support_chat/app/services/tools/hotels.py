@@ -1,5 +1,5 @@
 from datetime import date, datetime
-from typing import Dict, List, Union
+from typing import Dict, List, Optional, Union
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
@@ -10,10 +10,11 @@ from customer_support_chat.app.services.order_service import (
     create_hotel_order,
     update_hotel_order,
 )
+from customer_support_chat.app.services.utils import normalize_location_keyword
 from vectorizer.app.vectordb.vectordb import VectorDB
 
 
-hotels_vectordb = VectorDB(table_name="hotels", collection_name="hotels_collection")
+hotels_vectordb = VectorDB(table_name="hotel_products", collection_name="hotels_collection")
 
 
 def get_passenger_id(config: RunnableConfig) -> str:
@@ -24,28 +25,44 @@ def get_passenger_id(config: RunnableConfig) -> str:
 
 
 @tool
-def search_hotels(query: str, limit: int = 2) -> List[Dict]:
-    """用向量库召回酒店，并从 PostgreSQL 返回当前价格和状态。"""
-    search_results = hotels_vectordb.search(query, limit=limit)
+def search_hotels(
+    query: str,
+    limit: int = 2,
+    location: Optional[str] = None,
+) -> List[Dict]:
+    """搜索酒店；提供 location 时只返回匹配城市或行政区的住宿。"""
+    search_results = hotels_vectordb.search(query, limit=max(limit * 10, 20))
+    location_keyword = normalize_location_keyword(location) if location else None
     hotels = []
     for result in search_results:
         payload = result.payload
+        payload_id = int(payload.get("product_id") or payload["id"])
         with get_connection() as conn:
             with conn.cursor() as cursor:
-                cursor.execute(
-                    """
-                    SELECT h.id, h.name, h.location, h.price_tier,
-                           h.checkin_date, h.checkout_date, h.booked,
+                sql = """
+                    SELECT p.id, p.name, hp.location, hp.price_tier,
+                           hp.default_checkin_date, hp.default_checkout_date,
+                           EXISTS (
+                               SELECT 1
+                               FROM hotel_orders detail
+                               JOIN orders o ON o.id = detail.order_id
+                               WHERE detail.hotel_product_id = p.id
+                                 AND o.status IN ('pending', 'processing', 'confirmed')
+                           ) AS booked,
                            p.base_amount_minor, p.currency
-                    FROM hotels h
-                    JOIN products p
-                      ON p.product_type = 'hotel'
-                     AND p.external_product_id = %s
-                     AND p.active = TRUE
-                    WHERE h.id = %s
-                    """,
-                    (f"legacy-hotel-{payload['id']}", payload["id"]),
-                )
+                    FROM products p
+                    JOIN hotel_products hp ON hp.product_id = p.id
+                    WHERE p.product_type = 'hotel'
+                      AND p.active = TRUE
+                      AND (p.id = %s OR p.external_product_id = %s)
+                """
+                params = [payload_id, f"legacy-hotel-{payload_id}"]
+                if location_keyword:
+                    sql += " AND hp.location ILIKE %s"
+                    params.append(f"%{location_keyword}%")
+                sql += " ORDER BY CASE WHEN p.id = %s THEN 0 ELSE 1 END LIMIT 1"
+                params.append(payload_id)
+                cursor.execute(sql, params)
                 hotel = cursor.fetchone()
         if hotel is None:
             continue
@@ -62,6 +79,8 @@ def search_hotels(query: str, limit: int = 2) -> List[Dict]:
             "chunk": payload["content"],
             "similarity": result.score,
         })
+        if len(hotels) >= limit:
+            break
     return hotels
 
 

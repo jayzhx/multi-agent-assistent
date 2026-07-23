@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
+import { MessageSquare, Plus } from "lucide-react";
 
 type ChatHistoryItem = {
   timestamp?: string;
@@ -25,6 +26,13 @@ type PendingAction = {
   tool_calls: ToolCall[];
   timestamp: number;
   approval_summary?: string;
+  approval_details?: ApprovalDetail[];
+};
+
+type ApprovalDetail = {
+  action_type: string;
+  title: string;
+  fields: Array<{ label: string; value: string }>;
 };
 
 type AuthUser = {
@@ -39,6 +47,13 @@ type SessionPayload = {
   user?: AuthUser;
   chat_history: ChatHistoryItem[];
   approvals_enabled: boolean;
+};
+
+type ChatSession = {
+  session_id: string;
+  title: string;
+  message_count: number;
+  updated_at: string;
 };
 
 type AuthPayload = {
@@ -93,7 +108,7 @@ type FeishuReadiness = {
 };
 
 const apiBaseUrl =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8001";
+  process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api";
 
 function buildChatMessages(chatHistory: ChatHistoryItem[]): ChatMessage[] {
   return chatHistory.flatMap((item) => [
@@ -160,6 +175,7 @@ function getOrderDetailRows(order: OrderDetail): Array<[string, string]> {
 
 export default function HomePage() {
   const [sessionId, setSessionId] = useState("");
+  const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [chatHistory, setChatHistory] = useState<ChatHistoryItem[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -187,6 +203,9 @@ export default function HomePage() {
   const [editFlightId, setEditFlightId] = useState("");
   const [editParticipantCount, setEditParticipantCount] = useState("1");
   const [feishuReadiness, setFeishuReadiness] = useState<FeishuReadiness | null>(null);
+  const [isSwitchingSession, setIsSwitchingSession] = useState(false);
+  const messageFeedRef = useRef<HTMLDivElement | null>(null);
+  const keepMessagesAtBottomRef = useRef(true);
 
   const toolLogs = logs.filter(
     (entry) =>
@@ -194,7 +213,6 @@ export default function HomePage() {
       entry.type === "tool_result" ||
       entry.type === "system_message",
   );
-  const recentHistory = [...chatHistory].reverse().slice(0, 6);
   const recentToolLogs = [...toolLogs].reverse().slice(0, 6);
   const latestAssistantMessage =
     [...messages].reverse().find((message) => message.role === "assistant")
@@ -248,7 +266,19 @@ export default function HomePage() {
       window.clearInterval(pendingTimer);
       window.clearInterval(feishuTimer);
     };
-  }, [currentUser]);
+  }, [currentUser, sessionId]);
+
+  useEffect(() => {
+    if (!keepMessagesAtBottomRef.current) {
+      return;
+    }
+    window.requestAnimationFrame(() => {
+      const feed = messageFeedRef.current;
+      if (feed) {
+        feed.scrollTop = feed.scrollHeight;
+      }
+    });
+  }, [messages.length, sessionId]);
 
   useEffect(() => {
     if (currentUser) {
@@ -258,6 +288,7 @@ export default function HomePage() {
 
   function resetWorkspace() {
     setSessionId("");
+    setSessions([]);
     setChatHistory([]);
     setMessages([]);
     setLogs([]);
@@ -272,6 +303,25 @@ export default function HomePage() {
     setFeishuReadiness(null);
   }
 
+  function applySessionPayload(data: SessionPayload) {
+    const nextChatHistory = data.chat_history ?? [];
+    keepMessagesAtBottomRef.current = true;
+    setSessionId(data.session_id ?? "");
+    setCurrentUser(data.user ?? currentUser);
+    setChatHistory(nextChatHistory);
+    setMessages(buildChatMessages(nextChatHistory));
+    setApprovalsEnabled(Boolean(data.approvals_enabled));
+  }
+
+  function handleMessageScroll() {
+    const feed = messageFeedRef.current;
+    if (!feed) {
+      return;
+    }
+    const distanceToBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight;
+    keepMessagesAtBottomRef.current = distanceToBottom < 80;
+  }
+
   async function bootstrapAuth() {
     try {
       const response = await fetch(`${apiBaseUrl}/auth/me`, {
@@ -283,6 +333,7 @@ export default function HomePage() {
         setCurrentUser(data.user);
         await Promise.all([
           bootstrapSession(),
+          refreshSessions(),
           refreshOperationLog(),
           refreshPendingAction(),
           refreshOrders(),
@@ -314,16 +365,82 @@ export default function HomePage() {
       }
 
       const data = (await response.json()) as SessionPayload;
-      const nextChatHistory = data.chat_history ?? [];
-      setSessionId(data.session_id ?? "");
-      setCurrentUser(data.user ?? currentUser);
-      setChatHistory(nextChatHistory);
-      setMessages(buildChatMessages(nextChatHistory));
-      setApprovalsEnabled(Boolean(data.approvals_enabled));
+      applySessionPayload(data);
       setErrorText("");
     } catch (error) {
       console.error("bootstrap session error", error);
       setErrorText("当前无法连接后端，请确认 FastAPI 服务已经启动。");
+    }
+  }
+
+  async function refreshSessions() {
+    try {
+      const response = await fetch(`${apiBaseUrl}/sessions`, {
+        credentials: "include",
+      });
+      if (!response.ok) {
+        return;
+      }
+      const data = await response.json();
+      setSessions(Array.isArray(data.sessions) ? data.sessions : []);
+    } catch (error) {
+      console.error("session list error", error);
+    }
+  }
+
+  async function createSession() {
+    if (isSwitchingSession || isSending) {
+      return;
+    }
+    setIsSwitchingSession(true);
+    try {
+      const response = await fetch(`${apiBaseUrl}/sessions`, {
+        method: "POST",
+        credentials: "include",
+      });
+      if (!response.ok) {
+        setErrorText("新建对话失败，请稍后重试。");
+        return;
+      }
+      applySessionPayload((await response.json()) as SessionPayload);
+      setLogs([]);
+      setPendingAction(null);
+      setDraft("");
+      await Promise.all([refreshSessions(), refreshOperationLog(), refreshPendingAction()]);
+      setErrorText("");
+    } catch (error) {
+      console.error("create session error", error);
+      setErrorText("新建对话失败，请检查后端服务。");
+    } finally {
+      setIsSwitchingSession(false);
+    }
+  }
+
+  async function activateSession(nextSessionId: string) {
+    if (nextSessionId === sessionId || isSwitchingSession || isSending) {
+      return;
+    }
+    setIsSwitchingSession(true);
+    try {
+      const response = await fetch(`${apiBaseUrl}/sessions/${encodeURIComponent(nextSessionId)}/activate`, {
+        method: "POST",
+        credentials: "include",
+      });
+      if (!response.ok) {
+        setErrorText("切换对话失败，请刷新后重试。");
+        return;
+      }
+      applySessionPayload((await response.json()) as SessionPayload);
+      setLogs([]);
+      setPendingAction(null);
+      setDraft("");
+      await Promise.all([refreshSessions(), refreshOperationLog(), refreshPendingAction()]);
+      setErrorText("");
+    } catch (error) {
+      console.error("activate session error", error);
+      setErrorText("切换对话失败，请检查后端服务。");
+    } finally {
+      setIsSwitchingSession(false);
     }
   }
 
@@ -534,6 +651,7 @@ export default function HomePage() {
       setPassword("");
       await Promise.all([
         bootstrapSession(),
+        refreshSessions(),
         refreshOperationLog(),
         refreshPendingAction(),
         refreshOrders(),
@@ -570,6 +688,7 @@ export default function HomePage() {
       return;
     }
 
+    keepMessagesAtBottomRef.current = true;
     setMessages((current) => [
       ...current,
       { role: "user", content: nextMessage },
@@ -612,7 +731,7 @@ export default function HomePage() {
         },
       ]);
 
-      await Promise.all([refreshOperationLog(), refreshPendingAction()]);
+      await Promise.all([refreshOperationLog(), refreshPendingAction(), refreshSessions()]);
     } catch (error) {
       console.error("send message error", error);
       const fallbackMessage = "当前无法连接后端，请确认接口服务已经启动。";
@@ -781,6 +900,47 @@ export default function HomePage() {
           </p>
         </div>
 
+        <section className="sidebar-section session-section">
+          <div className="section-heading">
+            <h2>历史对话</h2>
+            <button
+              type="button"
+              className="new-session-button"
+              onClick={() => void createSession()}
+              disabled={isSwitchingSession || isSending}
+              title="新建对话"
+            >
+              <Plus size={16} aria-hidden="true" />
+              新对话
+            </button>
+          </div>
+          <div className="session-list">
+            {sessions.length === 0 ? (
+              <div className="sidebar-empty">还没有历史对话。</div>
+            ) : (
+              sessions.map((session) => (
+                <button
+                  type="button"
+                  key={session.session_id}
+                  className={`session-item ${session.session_id === sessionId ? "active" : ""}`}
+                  onClick={() => void activateSession(session.session_id)}
+                  disabled={isSwitchingSession || isSending}
+                  title={session.title}
+                >
+                  <MessageSquare size={17} aria-hidden="true" />
+                  <span className="session-item-copy">
+                    <strong>{session.title}</strong>
+                    <small>{formatTimeLabel(session.updated_at)}</small>
+                  </span>
+                  {session.message_count > 0 ? (
+                    <span className="session-count">{session.message_count}</span>
+                  ) : null}
+                </button>
+              ))
+            )}
+          </div>
+        </section>
+
         <section className="sidebar-section">
           <div className="section-heading">
             <h2>用户信息</h2>
@@ -936,33 +1096,6 @@ export default function HomePage() {
 
         <section className="sidebar-section">
           <div className="section-heading">
-            <h2>会话历史记录</h2>
-            <span>最近 {recentHistory.length} 条</span>
-          </div>
-          <div className="history-list">
-            {recentHistory.length === 0 ? (
-              <div className="sidebar-empty">还没有会话历史。</div>
-            ) : (
-              recentHistory.map((entry, index) => (
-                <article
-                  key={`${entry.timestamp ?? "history"}-${index}`}
-                  className="history-card"
-                >
-                  <div className="history-topline">
-                    <strong>用户提问</strong>
-                    <span>{formatTimeLabel(entry.timestamp)}</span>
-                  </div>
-                  <p>{entry.user_message}</p>
-                  <div className="history-divider" />
-                  <small>{entry.ai_response}</small>
-                </article>
-              ))
-            )}
-          </div>
-        </section>
-
-        <section className="sidebar-section">
-          <div className="section-heading">
             <h2>调用工具</h2>
             <button
               type="button"
@@ -1018,7 +1151,11 @@ export default function HomePage() {
             <span className="conversation-badge">{modeLabel}</span>
           </div>
 
-          <div className="message-feed">
+          <div
+            className="message-feed"
+            ref={messageFeedRef}
+            onScroll={handleMessageScroll}
+          >
             {messages.length === 0 ? (
               <div className="message-empty">
                 <p>当前还没有会话内容。</p>
@@ -1188,12 +1325,39 @@ export default function HomePage() {
               <strong>飞书审批</strong>
               <span>{feishuStatusText}</span>
             </div>
-            <div className="approval-summary">
-              <strong>审批内容</strong>
-              <p>
-                {pendingAction.approval_summary ?? "审批详情暂不可用，请刷新后重试。"}
-              </p>
-            </div>
+            {pendingAction.approval_details?.length ? (
+              <div className="approval-details">
+                {pendingAction.approval_details.map((detail, detailIndex) => (
+                  <section
+                    className="approval-detail"
+                    key={`${detail.action_type}-${detailIndex}`}
+                  >
+                    <div className="approval-detail-heading">
+                      <span>审批内容</span>
+                      <strong>{detail.title}</strong>
+                    </div>
+                    <dl className="approval-field-grid">
+                      {detail.fields.map((field, fieldIndex) => (
+                        <div
+                          className={field.label.includes("金额") ? "amount-field" : ""}
+                          key={`${field.label}-${fieldIndex}`}
+                        >
+                          <dt>{field.label}</dt>
+                          <dd>{field.value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </section>
+                ))}
+              </div>
+            ) : (
+              <div className="approval-summary">
+                <strong>审批内容</strong>
+                <p>
+                  {pendingAction.approval_summary ?? "审批详情暂不可用，请刷新后重试。"}
+                </p>
+              </div>
+            )}
             <div className="modal-actions">
               <button
                 type="button"

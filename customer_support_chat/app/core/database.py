@@ -14,5 +14,6 @@ def get_connection(*, rows_as_dict: bool = False) -> Connection:
         dbname=settings.DATABASE_NAME,
         user=settings.DATABASE_USER,
         password=settings.DATABASE_PASSWORD,
+        options=f"-c search_path={settings.DATABASE_SCHEMA},public",
         row_factory=row_factory,
     )

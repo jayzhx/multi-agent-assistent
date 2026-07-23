@@ -16,10 +16,10 @@ def create_collections():
     # FAQ 集合使用外部数据，其余集合依赖 SQLite 数据库
     collections = [
         ("faq", "faq_collection"),                 # 使用网页外部 FAQ 数据，始终可用
-        ("flights", "flights_collection"),         # 需要包含 flights 表的 SQLite 数据库
-        ("hotels", "hotels_collection"),           # 需要包含 hotels 表的 SQLite 数据库
-        ("car_rentals", "car_rentals_collection"), # 需要包含 car_rentals 表的 SQLite 数据库
-        ("trip_recommendations", "excursions_collection")    # 需要包含 trip_recommendations 表的 SQLite 数据库
+        ("flight_products", "flights_collection"),
+        ("hotel_products", "hotels_collection"),
+        ("car_products", "car_rentals_collection"),
+        ("trip_products", "excursions_collection")
     ]
     
     logger.info(f"向量化程序启动，本次需要处理 {len(collections)} 个集合")
@@ -87,5 +87,5 @@ def create_collections():
 
 if __name__ == "__main__":
     create_collections()
-    logger.info(f"\n🚀 提示: 若要填充其他集合（flights、hotels、car_rentals、excursions），"
+    logger.info(f"\n🚀 提示: 若要填充商品集合（航班、酒店、租车、行程），"
                "请确保 PostgreSQL 数据库中包含所需数据表及数据。")

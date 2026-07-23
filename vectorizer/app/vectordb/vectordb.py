@@ -129,17 +129,13 @@ class VectorDB:
     def format_content(self, data, collection_name):
         # 为不同集合实现对应的内容格式化逻辑
         if collection_name == 'car_rentals_collection':
-            booking_status = "已预订" if data['booked'] else "未预订"
             return f"租车信息：{data['name']}，地点：{data['location']}，价格档位：{data['price_tier']}。" +\
-                f"租赁开始日期为 {data['start_date']}，结束日期为 {data['end_date']}。" +\
-                    f"当前租车状态：{booking_status}。"
+                f"默认租赁开始日期为 {data['default_start_date']}，结束日期为 {data['default_end_date']}。"
 
         elif collection_name == 'excursions_collection':
-            booking_status = "已预订" if data['booked'] else "未预订"
             return f"出游项目：{data['name']}，地点：{data['location']}。" +\
                 f"补充说明：{data['details']}。" +\
-                    f"当前出游状态：{booking_status}。" +\
-                        f"关键词：{data['keywords']}。"
+                    f"关键词：{data['keywords']}。"
 
         elif collection_name == 'flights_collection':
 
@@ -149,10 +145,8 @@ class VectorDB:
                         f"当前航班状态为“{data['status']}”，执飞机型代码为 {data['aircraft_code']}。"
 
         elif collection_name == 'hotels_collection':
-            booking_status = "已预订" if data['booked'] else "未预订"
             return f"酒店 {data['name']}，位于 {data['location']}，价格档位为 {data['price_tier']}。" +\
-                f"入住日期为 {data['checkin_date']}，退房日期为 {data['checkout_date']}。" +\
-                    f"当前预订状态：{booking_status}。"
+                f"默认入住日期为 {data['default_checkin_date']}，退房日期为 {data['default_checkout_date']}。"
 
         elif collection_name == 'faq_collection':
             return data['page_content']  # FAQ 直接返回页面内容
@@ -377,7 +371,7 @@ class VectorDB:
             cursor = db_connection.cursor()
             
             # 检查数据表是否存在
-            cursor.execute("SELECT to_regclass(%s)", (f"public.{self.table_name}",))
+            cursor.execute("SELECT to_regclass(%s)", (self.table_name,))
             table_exists = cursor.fetchone()[0] is not None
             
             if not table_exists:
@@ -386,10 +380,52 @@ class VectorDB:
                 db_connection.close()
                 return
             
-            # 获取表数据
-            cursor.execute(
-                sql.SQL("SELECT * FROM {}").format(sql.Identifier(self.table_name))
-            )
+            # 商品名称和价格存放在公共表，索引时使用固定联表查询。
+            catalog_queries = {
+                "flight_products": """
+                    SELECT p.id AS product_id, p.name, p.base_amount_minor,
+                           p.currency, fp.flight_no, fp.departure_airport,
+                           fp.arrival_airport, fp.scheduled_departure,
+                           fp.scheduled_arrival, fp.actual_departure,
+                           fp.actual_arrival, fp.status, fp.aircraft_code
+                    FROM products p
+                    JOIN flight_products fp ON fp.product_id = p.id
+                    WHERE p.active = TRUE
+                """,
+                "hotel_products": """
+                    SELECT p.id AS product_id, p.name, p.base_amount_minor,
+                           p.currency, hp.location, hp.room_type, hp.price_tier,
+                           hp.default_checkin_date, hp.default_checkout_date,
+                           hp.max_guests, hp.amenities
+                    FROM products p
+                    JOIN hotel_products hp ON hp.product_id = p.id
+                    WHERE p.active = TRUE
+                """,
+                "car_products": """
+                    SELECT p.id AS product_id, p.name, p.base_amount_minor,
+                           p.currency, cp.location, cp.vehicle_class, cp.brand,
+                           cp.model, cp.seat_count, cp.price_tier,
+                           cp.default_start_date, cp.default_end_date
+                    FROM products p
+                    JOIN car_products cp ON cp.product_id = p.id
+                    WHERE p.active = TRUE
+                """,
+                "trip_products": """
+                    SELECT p.id AS product_id, p.name, p.base_amount_minor,
+                           p.currency, tp.location, tp.keywords, tp.details,
+                           tp.duration_minutes
+                    FROM products p
+                    JOIN trip_products tp ON tp.product_id = p.id
+                    WHERE p.active = TRUE
+                """,
+            }
+            catalog_query = catalog_queries.get(self.table_name)
+            if catalog_query:
+                cursor.execute(catalog_query)
+            else:
+                cursor.execute(
+                    sql.SQL("SELECT * FROM {}").format(sql.Identifier(self.table_name))
+                )
             rows = cursor.fetchall()
             column_names = [column[0] for column in cursor.description]
             db_connection.close()

@@ -10,7 +10,33 @@ from langchain_core.runnables import RunnableConfig
 from typing import Optional, List, Dict
 from datetime import datetime, timezone
 
-flights_vectordb = VectorDB(table_name="flights", collection_name="flights_collection")
+flights_vectordb = VectorDB(table_name="flight_products", collection_name="flights_collection")
+
+AIRPORT_ALIASES = {
+    "深圳": "SZX",
+    "深圳宝安": "SZX",
+    "宝安": "SZX",
+    "北京": "PEK",
+    "北京首都": "PEK",
+    "首都": "PEK",
+    "上海": "SHA",
+    "上海虹桥": "SHA",
+    "虹桥": "SHA",
+    "成都": "CTU",
+    "成都双流": "CTU",
+    "双流": "CTU",
+}
+
+
+def normalize_airport(value: Optional[str]) -> Optional[str]:
+    if not value:
+        return None
+    normalized = value.strip().upper()
+    for suffix in ("国际机场", "机场", "市"):
+        if normalized.endswith(suffix):
+            normalized = normalized[:-len(suffix)]
+            break
+    return AIRPORT_ALIASES.get(normalized, normalized)
 
 
 def normalize_datetime(value: datetime) -> datetime:
@@ -31,23 +57,9 @@ def fetch_user_flight_information(*, config: RunnableConfig) -> List[Dict]:
     cursor = conn.cursor()
 
     query = """
-    SELECT 
-        t.ticket_no, t.book_ref,
-        f.flight_id, f.flight_no, f.departure_airport, f.arrival_airport, f.scheduled_departure, f.scheduled_arrival,
-        bp.seat_no, tf.fare_conditions
-    FROM 
-        tickets t
-        JOIN ticket_flights tf ON t.ticket_no = tf.ticket_no
-        JOIN flights f ON tf.flight_id = f.flight_id
-        LEFT JOIN boarding_passes bp ON bp.ticket_no = t.ticket_no AND bp.flight_id = f.flight_id
-    WHERE 
-        t.passenger_id = %s
-
-    UNION ALL
-
     SELECT
         fop.ticket_no, fo.booking_reference AS book_ref,
-        split_part(p.external_product_id, '-', 3)::BIGINT AS flight_id,
+        fos.flight_product_id AS flight_id,
         fos.flight_no, fos.departure_airport, fos.arrival_airport,
         fos.departure_at AS scheduled_departure,
         fos.arrival_at AS scheduled_arrival,
@@ -56,12 +68,11 @@ def fetch_user_flight_information(*, config: RunnableConfig) -> List[Dict]:
         JOIN users u ON u.id = o.user_id
         JOIN flight_orders fo ON fo.order_id = o.id
         JOIN flight_order_segments fos ON fos.order_id = o.id
-        JOIN products p ON p.id = fos.flight_product_id
         JOIN flight_order_passengers fop ON fop.order_id = o.id
     WHERE u.passenger_id = %s
       AND o.status = 'confirmed'
     """
-    cursor.execute(query, (passenger_id, passenger_id))
+    cursor.execute(query, (passenger_id,))
     rows = cursor.fetchall()
     column_names = [column[0] for column in cursor.description]
     results = [dict(zip(column_names, row)) for row in rows]
@@ -77,31 +88,42 @@ def search_flights(
     limit: int = 5,
     start_time: Optional[datetime] = None,
     end_time: Optional[datetime] = None,
+    departure: Optional[str] = None,
+    arrival: Optional[str] = None,
 ) -> List[Dict]:
-    """根据自然语言和可选起止时间搜索航班。"""
+    """搜索航班；提供 departure 或 arrival 时严格按机场过滤。"""
     search_results = flights_vectordb.search(query, limit=max(limit, 20))
+    departure_airport = normalize_airport(departure)
+    arrival_airport = normalize_airport(arrival)
 
     flights = []
     for result in search_results:
         payload = result.payload
+        payload_id = int(payload.get("product_id") or payload["flight_id"])
         with get_connection() as conn:
             with conn.cursor() as cursor:
-                cursor.execute(
-                    """
-                    SELECT f.flight_id, f.flight_no, f.departure_airport,
-                           f.arrival_airport, f.scheduled_departure,
-                           f.scheduled_arrival, f.status, f.aircraft_code,
-                           f.actual_departure, f.actual_arrival,
+                sql = """
+                    SELECT p.id, fp.flight_no, fp.departure_airport,
+                           fp.arrival_airport, fp.scheduled_departure,
+                           fp.scheduled_arrival, fp.status, fp.aircraft_code,
+                           fp.actual_departure, fp.actual_arrival,
                            p.base_amount_minor, p.currency
-                    FROM flights f
-                    JOIN products p
-                      ON p.product_type = 'flight'
-                     AND p.external_product_id = %s
-                     AND p.active = TRUE
-                    WHERE f.flight_id = %s
-                    """,
-                    (f"legacy-flight-{payload['flight_id']}", payload["flight_id"]),
-                )
+                    FROM products p
+                    JOIN flight_products fp ON fp.product_id = p.id
+                    WHERE p.product_type = 'flight'
+                      AND p.active = TRUE
+                      AND (p.id = %s OR p.external_product_id = %s)
+                """
+                params = [payload_id, f"legacy-flight-{payload_id}"]
+                if departure_airport:
+                    sql += " AND UPPER(fp.departure_airport) = %s"
+                    params.append(departure_airport)
+                if arrival_airport:
+                    sql += " AND UPPER(fp.arrival_airport) = %s"
+                    params.append(arrival_airport)
+                sql += " ORDER BY CASE WHEN p.id = %s THEN 0 ELSE 1 END LIMIT 1"
+                params.append(payload_id)
+                cursor.execute(sql, params)
                 flight = cursor.fetchone()
         if flight is None:
             continue

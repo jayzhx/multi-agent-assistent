@@ -9,9 +9,11 @@ from itsdangerous import BadSignature, URLSafeSerializer
 from psycopg import Connection, IntegrityError
 
 from customer_support_chat.app.core.database import get_connection as get_database_connection
+from customer_support_chat.app.core.settings import get_settings
 
 secret_key = os.environ.get("WEB_APP_SECRET_KEY", "dev-web-app-secret")
 serializer = URLSafeSerializer(secret_key, salt="travel-auth")
+settings = get_settings()
 
 
 def get_connection() -> Connection:
@@ -62,9 +64,10 @@ def initialize_auth_schema():
     cursor = conn.cursor()
 
     # 创建用户表，用于登录后识别具体用户。
+    cursor.execute(f"CREATE SCHEMA IF NOT EXISTS {settings.DATABASE_SCHEMA}")
     cursor.execute(
-        """
-        CREATE TABLE IF NOT EXISTS users (
+        f"""
+        CREATE TABLE IF NOT EXISTS {settings.DATABASE_SCHEMA}.users (
             id BIGSERIAL PRIMARY KEY,
             username TEXT NOT NULL UNIQUE,
             password_hash TEXT NOT NULL,

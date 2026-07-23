@@ -83,7 +83,18 @@ def join_summary(parts: list[str]) -> str:
     return "｜".join(part for part in parts if part)
 
 
-def summarize_booking(tool_name: str, args: Dict[str, Any]) -> str:
+def build_detail(tool_name: str, fields: list[tuple[str, Any]]) -> Dict[str, Any]:
+    return {
+        "action_type": tool_name,
+        "title": TOOL_LABELS.get(tool_name, tool_name),
+        "fields": [
+            {"label": label, "value": format_datetime(value)}
+            for label, value in fields
+        ],
+    }
+
+
+def build_booking_detail(tool_name: str, args: Dict[str, Any]) -> Dict[str, Any]:
     with get_connection() as conn:
         with conn.cursor() as cursor:
             if tool_name == "book_flight":
@@ -93,22 +104,21 @@ def summarize_booking(tool_name: str, args: Dict[str, Any]) -> str:
                     """
                     SELECT flight_no, departure_airport, arrival_airport,
                            scheduled_departure, scheduled_arrival
-                    FROM flights WHERE flight_id = %s
+                    FROM flight_products WHERE product_id = %s
                     """,
-                    (product_id,),
+                    (product["id"],),
                 )
                 flight = cursor.fetchone()
                 if flight is None:
                     raise ValueError("航班产品不存在。")
-                return join_summary([
-                    "审批事项：航班预订",
-                    f"航班：{flight[0]}",
-                    f"航线：{flight[1]} 至 {flight[2]}",
-                    f"起飞：{format_datetime(flight[3])}",
-                    f"到达：{format_datetime(flight[4])}",
-                    "舱位：经济舱",
-                    f"预计金额：{format_amount(product['unit_amount_minor'], product['currency'])}",
-                    f"航班产品ID：{product_id}",
+                return build_detail(tool_name, [
+                    ("航班", flight[0]),
+                    ("航线", f"{flight[1]} 至 {flight[2]}"),
+                    ("起飞", flight[3]),
+                    ("到达", flight[4]),
+                    ("舱位", "经济舱"),
+                    ("预计金额", format_amount(product["unit_amount_minor"], product["currency"])),
+                    ("航班产品ID", product_id),
                 ])
 
             if tool_name == "book_hotel":
@@ -116,13 +126,13 @@ def summarize_booking(tool_name: str, args: Dict[str, Any]) -> str:
                 product = get_product(cursor, "hotel", product_id)
                 cursor.execute(
                     """
-                    SELECT h.name, h.location, h.checkin_date, h.checkout_date,
-                           COALESCE(hp.room_type, '标准房')
-                    FROM hotels h
-                    LEFT JOIN hotel_products hp ON hp.product_id = %s
-                    WHERE h.id = %s
+                    SELECT p.name, hp.location, hp.default_checkin_date,
+                           hp.default_checkout_date, hp.room_type
+                    FROM products p
+                    JOIN hotel_products hp ON hp.product_id = p.id
+                    WHERE p.id = %s
                     """,
-                    (product["id"], product_id),
+                    (product["id"],),
                 )
                 hotel = cursor.fetchone()
                 if hotel is None:
@@ -134,16 +144,15 @@ def summarize_booking(tool_name: str, args: Dict[str, Any]) -> str:
                     hotel[3],
                 )
                 nights = max((checkout_date - checkin_date).days, 1)
-                return join_summary([
-                    "审批事项：酒店预订",
-                    f"酒店：{hotel[0]}",
-                    f"地点：{hotel[1]}",
-                    f"房型：{hotel[4]}",
-                    f"入住：{checkin_date.isoformat()}",
-                    f"退房：{checkout_date.isoformat()}",
-                    f"住宿：{nights}晚",
-                    f"预计金额：{format_amount(product['unit_amount_minor'] * nights, product['currency'])}",
-                    f"酒店产品ID：{product_id}",
+                return build_detail(tool_name, [
+                    ("酒店", hotel[0]),
+                    ("地点", hotel[1]),
+                    ("房型", hotel[4]),
+                    ("入住", checkin_date),
+                    ("退房", checkout_date),
+                    ("住宿", f"{nights}晚"),
+                    ("预计金额", format_amount(product["unit_amount_minor"] * nights, product["currency"])),
+                    ("酒店产品ID", product_id),
                 ])
 
             if tool_name == "book_car_rental":
@@ -151,13 +160,13 @@ def summarize_booking(tool_name: str, args: Dict[str, Any]) -> str:
                 product = get_product(cursor, "car", product_id)
                 cursor.execute(
                     """
-                    SELECT c.name, c.location, c.start_date, c.end_date,
-                           cp.vehicle_class, cp.brand, cp.model
-                    FROM car_rentals c
-                    LEFT JOIN car_products cp ON cp.product_id = %s
-                    WHERE c.id = %s
+                    SELECT p.name, cp.location, cp.default_start_date,
+                           cp.default_end_date, cp.vehicle_class, cp.brand, cp.model
+                    FROM products p
+                    JOIN car_products cp ON cp.product_id = p.id
+                    WHERE p.id = %s
                     """,
-                    (product["id"], product_id),
+                    (product["id"],),
                 )
                 rental = cursor.fetchone()
                 if rental is None:
@@ -172,27 +181,26 @@ def summarize_booking(tool_name: str, args: Dict[str, Any]) -> str:
                 vehicle = " ".join(
                     str(value) for value in (rental[5], rental[6], rental[4]) if value
                 ) or rental[0]
-                return join_summary([
-                    "审批事项：租车预订",
-                    f"车辆：{vehicle}",
-                    f"取还地点：{rental[1]}",
-                    f"取车：{start_date.isoformat()}",
-                    f"还车：{end_date.isoformat()}",
-                    f"租期：{days}天",
-                    f"预计金额：{format_amount(product['unit_amount_minor'] * days, product['currency'])}",
-                    f"车辆产品ID：{product_id}",
+                return build_detail(tool_name, [
+                    ("车辆", vehicle),
+                    ("取还地点", rental[1]),
+                    ("取车", start_date),
+                    ("还车", end_date),
+                    ("租期", f"{days}天"),
+                    ("预计金额", format_amount(product["unit_amount_minor"] * days, product["currency"])),
+                    ("车辆产品ID", product_id),
                 ])
 
             product_id = int(args["recommendation_id"])
             product = get_product(cursor, "trip", product_id)
             cursor.execute(
                 """
-                SELECT t.name, t.location, t.details, tp.duration_minutes
-                FROM trip_recommendations t
-                LEFT JOIN trip_products tp ON tp.product_id = %s
-                WHERE t.id = %s
+                SELECT p.name, tp.location, tp.details, tp.duration_minutes
+                FROM products p
+                JOIN trip_products tp ON tp.product_id = p.id
+                WHERE p.id = %s
                 """,
-                (product["id"], product_id),
+                (product["id"],),
             )
             trip = cursor.fetchone()
             if trip is None:
@@ -203,22 +211,21 @@ def summarize_booking(tool_name: str, args: Dict[str, Any]) -> str:
             )
             participant_count = max(int(args.get("participant_count", 1)), 1)
             duration = f"{trip[3]}分钟" if trip[3] else "以产品说明为准"
-            return join_summary([
-                "审批事项：行程预订",
-                f"行程：{trip[0]}",
-                f"地点：{trip[1]}",
-                f"日期：{visit_date.isoformat()}",
-                f"人数：{participant_count}人",
-                f"时长：{duration}",
-                f"预计金额：{format_amount(product['unit_amount_minor'] * participant_count, product['currency'])}",
-                f"行程产品ID：{product_id}",
+            return build_detail(tool_name, [
+                ("行程", trip[0]),
+                ("地点", trip[1]),
+                ("日期", visit_date),
+                ("人数", f"{participant_count}人"),
+                ("时长", duration),
+                ("预计金额", format_amount(product["unit_amount_minor"] * participant_count, product["currency"])),
+                ("行程产品ID", product_id),
             ])
 
 
-def summarize_order_operation(tool_name: str, args: Dict[str, Any]) -> str:
+def build_order_operation_detail(tool_name: str, args: Dict[str, Any]) -> Dict[str, Any]:
     order_id = args.get("order_id")
     if order_id is None:
-        return summarize_fallback(tool_name, args)
+        return build_fallback_detail(tool_name, args)
     with get_connection() as conn:
         with conn.cursor() as cursor:
             cursor.execute(
@@ -231,37 +238,33 @@ def summarize_order_operation(tool_name: str, args: Dict[str, Any]) -> str:
             )
             order = cursor.fetchone()
     if order is None:
-        return summarize_fallback(tool_name, args)
+        return build_fallback_detail(tool_name, args)
 
     changes = [
-        f"{ARGUMENT_LABELS.get(key, key)}：{format_datetime(value)}"
+        (ARGUMENT_LABELS.get(key, key), value)
         for key, value in args.items()
         if key != "order_id"
     ]
-    return join_summary([
-        f"审批事项：{TOOL_LABELS.get(tool_name, tool_name)}",
-        f"订单号：{order[0]}",
-        f"订单类型：{ORDER_TYPE_LABELS.get(order[1], order[1])}",
-        f"当前状态：{STATUS_LABELS.get(order[4], order[4])}",
-        f"服务时间：{format_datetime(order[5])} 至 {format_datetime(order[6])}",
-        f"订单金额：{format_amount(order[2], order[3])}",
+    return build_detail(tool_name, [
+        ("订单号", order[0]),
+        ("订单类型", ORDER_TYPE_LABELS.get(order[1], order[1])),
+        ("当前状态", STATUS_LABELS.get(order[4], order[4])),
+        ("服务时间", f"{format_datetime(order[5])} 至 {format_datetime(order[6])}"),
+        ("订单金额", format_amount(order[2], order[3])),
         *changes,
     ])
 
 
-def summarize_fallback(tool_name: str, args: Dict[str, Any]) -> str:
-    details = [
-        f"{ARGUMENT_LABELS.get(key, key)}：{format_datetime(value)}"
+def build_fallback_detail(tool_name: str, args: Dict[str, Any]) -> Dict[str, Any]:
+    fields = [
+        (ARGUMENT_LABELS.get(key, key), value)
         for key, value in args.items()
     ]
-    return join_summary([
-        f"审批事项：{TOOL_LABELS.get(tool_name, tool_name)}",
-        *details,
-    ])
+    return build_detail(tool_name, fields)
 
 
-def summarize_action(action: Dict[str, Any]) -> str:
-    summaries = []
+def build_approval_details(action: Dict[str, Any]) -> list[Dict[str, Any]]:
+    details = []
     for tool_call in action.get("tool_calls") or []:
         tool_name = str(tool_call.get("name") or "未知操作")
         args = tool_call.get("args") or {}
@@ -271,9 +274,28 @@ def summarize_action(action: Dict[str, Any]) -> str:
             "book_car_rental",
             "book_excursion",
         }:
-            summaries.append(summarize_booking(tool_name, args))
+            details.append(build_booking_detail(tool_name, args))
         elif tool_name in TOOL_LABELS:
-            summaries.append(summarize_order_operation(tool_name, args))
+            details.append(build_order_operation_detail(tool_name, args))
         else:
-            summaries.append(summarize_fallback(tool_name, args))
+            details.append(build_fallback_detail(tool_name, args))
+    return details
+
+
+def summarize_detail(detail: Dict[str, Any]) -> str:
+    return join_summary([
+        f"审批事项：{detail['title']}",
+        *[
+            f"{field['label']}：{field['value']}"
+            for field in detail["fields"]
+        ],
+    ])
+
+
+def summarize_approval_details(details: list[Dict[str, Any]]) -> str:
+    summaries = [summarize_detail(detail) for detail in details]
     return "；".join(summaries) or "审批事项：旅行订单操作"
+
+
+def summarize_action(action: Dict[str, Any]) -> str:
+    return summarize_approval_details(build_approval_details(action))

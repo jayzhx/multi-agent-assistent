@@ -19,7 +19,7 @@ def get_user_by_passenger_id(cursor, passenger_id: str) -> Dict[str, Any]:
     return {"id": user[0], "username": user[1], "passenger_id": user[2]}
 
 
-def get_product(cursor, product_type: str, legacy_id: int) -> Dict[str, Any]:
+def get_product(cursor, product_type: str, product_id: int) -> Dict[str, Any]:
     cursor.execute(
         """
         SELECT p.id, p.supplier_id, p.name, p.base_amount_minor, p.currency,
@@ -27,16 +27,23 @@ def get_product(cursor, product_type: str, legacy_id: int) -> Dict[str, Any]:
         FROM products p
         JOIN suppliers s ON s.id = p.supplier_id
         WHERE p.product_type = %s
-          AND p.external_product_id = %s
+          AND (p.id = %s OR p.external_product_id = %s)
           AND p.active = TRUE
+        ORDER BY CASE WHEN p.id = %s THEN 0 ELSE 1 END
+        LIMIT 1
         """,
-        (product_type, f"legacy-{product_type}-{legacy_id}"),
+        (
+            product_type,
+            product_id,
+            f"legacy-{product_type}-{product_id}",
+            product_id,
+        ),
     )
     product = cursor.fetchone()
     if product is None:
-        raise ValueError(f"未找到可下单的 {product_type} 产品 {legacy_id}。")
+        raise ValueError(f"未找到可下单的 {product_type} 产品 {product_id}。")
     if product[3] <= 0:
-        raise ValueError(f"{product_type} 产品 {legacy_id} 尚未配置价格。")
+        raise ValueError(f"{product_type} 产品 {product_id} 尚未配置价格。")
     return {
         "id": product[0],
         "supplier_id": product[1],
@@ -385,9 +392,9 @@ def create_flight_order(flight_id: int, passenger_id: str) -> str:
                 """
                 SELECT flight_no, departure_airport, arrival_airport,
                        scheduled_departure, scheduled_arrival
-                FROM flights WHERE flight_id = %s
+                FROM flight_products WHERE product_id = %s
                 """,
-                (flight_id,),
+                (product["id"],),
             )
             flight = cursor.fetchone()
             if flight is None:
@@ -455,8 +462,15 @@ def create_hotel_order(
             user = get_user_by_passenger_id(cursor, passenger_id)
             product = get_product(cursor, "hotel", hotel_id)
             cursor.execute(
-                "SELECT name, checkin_date, checkout_date, booked FROM hotels WHERE id = %s FOR UPDATE",
-                (hotel_id,),
+                """
+                SELECT p.name, hp.default_checkin_date, hp.default_checkout_date,
+                       hp.room_type
+                FROM products p
+                JOIN hotel_products hp ON hp.product_id = p.id
+                WHERE p.id = %s
+                FOR UPDATE OF p
+                """,
+                (product["id"],),
             )
             hotel = cursor.fetchone()
             if hotel is None:
@@ -469,6 +483,22 @@ def create_hotel_order(
             )
             if end_date <= start_date:
                 raise ValueError("酒店退房日期必须晚于入住日期。")
+            cursor.execute(
+                """
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM hotel_orders detail
+                    JOIN orders o ON o.id = detail.order_id
+                    WHERE detail.hotel_product_id = %s
+                      AND o.status IN ('pending', 'processing', 'confirmed')
+                      AND detail.checkin_date < %s
+                      AND detail.checkout_date > %s
+                )
+                """,
+                (product["id"], end_date, start_date),
+            )
+            if cursor.fetchone()[0]:
+                raise ValueError("该酒店产品已被预订（所选日期冲突）。")
             nights = (end_date - start_date).days
             total_amount = product["unit_amount_minor"] * nights
             order = create_common_order(
@@ -479,8 +509,6 @@ def create_hotel_order(
                 service_end_at=to_utc_datetime(end_date),
                 key_parts=[hotel_id, start_date, end_date],
             )
-            if order["created"] and hotel[3]:
-                raise ValueError("该酒店产品已被预订。")
             if order["created"]:
                 cursor.execute(
                     """
@@ -488,16 +516,12 @@ def create_hotel_order(
                         order_id, hotel_product_id, hotel_name, room_type,
                         checkin_date, checkout_date, guest_names,
                         unit_amount_minor, total_amount_minor
-                    ) VALUES (%s, %s, %s, '标准房', %s, %s, %s, %s, %s)
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
                     """,
                     (
-                        order["id"], product["id"], hotel[0], start_date, end_date,
+                        order["id"], product["id"], hotel[0], hotel[3], start_date, end_date,
                         Jsonb([user["username"]]), product["unit_amount_minor"], total_amount,
                     ),
-                )
-                cursor.execute(
-                    "UPDATE hotels SET booked = TRUE, owner_passenger_id = %s, checkin_date = %s, checkout_date = %s WHERE id = %s",
-                    (passenger_id, start_date, end_date, hotel_id),
                 )
 
     finalize_supplier_booking(order, product, {
@@ -521,8 +545,15 @@ def create_car_order(
             user = get_user_by_passenger_id(cursor, passenger_id)
             product = get_product(cursor, "car", rental_id)
             cursor.execute(
-                "SELECT name, location, start_date, end_date, booked FROM car_rentals WHERE id = %s FOR UPDATE",
-                (rental_id,),
+                """
+                SELECT p.name, cp.location, cp.default_start_date,
+                       cp.default_end_date
+                FROM products p
+                JOIN car_products cp ON cp.product_id = p.id
+                WHERE p.id = %s
+                FOR UPDATE OF p
+                """,
+                (product["id"],),
             )
             rental = cursor.fetchone()
             if rental is None:
@@ -535,6 +566,26 @@ def create_car_order(
             )
             if return_date <= pickup_date:
                 raise ValueError("还车日期必须晚于取车日期。")
+            cursor.execute(
+                """
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM car_orders detail
+                    JOIN orders o ON o.id = detail.order_id
+                    WHERE detail.car_product_id = %s
+                      AND o.status IN ('pending', 'processing', 'confirmed')
+                      AND detail.pickup_at < %s
+                      AND detail.return_at > %s
+                )
+                """,
+                (
+                    product["id"],
+                    to_utc_datetime(return_date),
+                    to_utc_datetime(pickup_date),
+                ),
+            )
+            if cursor.fetchone()[0]:
+                raise ValueError("该租车产品已被预订（所选日期冲突）。")
             days = (return_date - pickup_date).days
             total_amount = product["unit_amount_minor"] * days
             order = create_common_order(
@@ -545,8 +596,6 @@ def create_car_order(
                 service_end_at=to_utc_datetime(return_date),
                 key_parts=[rental_id, pickup_date, return_date],
             )
-            if order["created"] and rental[4]:
-                raise ValueError("该租车产品已被预订。")
             if order["created"]:
                 cursor.execute(
                     """
@@ -561,10 +610,6 @@ def create_car_order(
                         to_utc_datetime(pickup_date), to_utc_datetime(return_date),
                         user["username"], product["unit_amount_minor"], total_amount,
                     ),
-                )
-                cursor.execute(
-                    "UPDATE car_rentals SET booked = TRUE, owner_passenger_id = %s, start_date = %s, end_date = %s WHERE id = %s",
-                    (passenger_id, pickup_date, return_date, rental_id),
                 )
 
     finalize_supplier_booking(order, product, {
@@ -583,13 +628,34 @@ def create_trip_order(recommendation_id: int, passenger_id: str) -> str:
             user = get_user_by_passenger_id(cursor, passenger_id)
             product = get_product(cursor, "trip", recommendation_id)
             cursor.execute(
-                "SELECT name, booked FROM trip_recommendations WHERE id = %s FOR UPDATE",
-                (recommendation_id,),
+                """
+                SELECT p.name
+                FROM products p
+                JOIN trip_products tp ON tp.product_id = p.id
+                WHERE p.id = %s
+                FOR UPDATE OF p
+                """,
+                (product["id"],),
             )
             trip = cursor.fetchone()
             if trip is None:
                 raise ValueError(f"未找到行程产品 {recommendation_id}。")
             visit_date = date.today() + timedelta(days=1)
+            cursor.execute(
+                """
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM trip_orders detail
+                    JOIN orders o ON o.id = detail.order_id
+                    WHERE detail.trip_product_id = %s
+                      AND detail.visit_date = %s
+                      AND o.status IN ('pending', 'processing', 'confirmed')
+                )
+                """,
+                (product["id"], visit_date),
+            )
+            if cursor.fetchone()[0]:
+                raise ValueError("该行程产品已被预订（所选日期冲突）。")
             order = create_common_order(
                 cursor,
                 user_id=user["id"], product=product, order_type="trip",
@@ -598,8 +664,6 @@ def create_trip_order(recommendation_id: int, passenger_id: str) -> str:
                 service_end_at=to_utc_datetime(visit_date + timedelta(days=1)),
                 key_parts=[recommendation_id, visit_date],
             )
-            if order["created"] and trip[1]:
-                raise ValueError("该行程产品已被预订。")
             if order["created"]:
                 cursor.execute(
                     """
@@ -612,10 +676,6 @@ def create_trip_order(recommendation_id: int, passenger_id: str) -> str:
                         order["id"], product["id"], trip[0], visit_date,
                         product["unit_amount_minor"], product["unit_amount_minor"],
                     ),
-                )
-                cursor.execute(
-                    "UPDATE trip_recommendations SET booked = TRUE WHERE id = %s",
-                    (recommendation_id,),
                 )
 
     finalize_supplier_booking(order, product, {
@@ -705,17 +765,8 @@ def add_status_history(
     )
 
 
-def get_legacy_product_id(cursor, product_id: int) -> Optional[int]:
-    cursor.execute("SELECT external_product_id FROM products WHERE id = %s", (product_id,))
-    row = cursor.fetchone()
-    if row is None or not row[0]:
-        return None
-    suffix = row[0].rsplit("-", maxsplit=1)[-1]
-    return int(suffix) if suffix.isdigit() else None
-
-
 def cancel_order(order_id: int, passenger_id: str) -> str:
-    """取消正式订单并同步业务明细和兼容产品状态。"""
+    """取消正式订单并同步订单明细状态。"""
     with get_connection() as conn:
         with conn.cursor() as cursor:
             user = get_user_by_passenger_id(cursor, passenger_id)
@@ -740,50 +791,6 @@ def cancel_order(order_id: int, passenger_id: str) -> str:
                     "UPDATE flight_orders SET ticket_status = 'cancelled' WHERE order_id = %s",
                     (order_id,),
                 )
-            elif order["order_type"] == "hotel":
-                cursor.execute(
-                    "SELECT hotel_product_id FROM hotel_orders WHERE order_id = %s",
-                    (order_id,),
-                )
-                detail = cursor.fetchone()
-                legacy_id = get_legacy_product_id(cursor, detail[0]) if detail else None
-                if legacy_id is not None:
-                    cursor.execute(
-                        """
-                        UPDATE hotels
-                        SET booked = FALSE, owner_passenger_id = NULL
-                        WHERE id = %s AND owner_passenger_id = %s
-                        """,
-                        (legacy_id, passenger_id),
-                    )
-            elif order["order_type"] == "car":
-                cursor.execute(
-                    "SELECT car_product_id FROM car_orders WHERE order_id = %s",
-                    (order_id,),
-                )
-                detail = cursor.fetchone()
-                legacy_id = get_legacy_product_id(cursor, detail[0]) if detail else None
-                if legacy_id is not None:
-                    cursor.execute(
-                        """
-                        UPDATE car_rentals
-                        SET booked = FALSE, owner_passenger_id = NULL
-                        WHERE id = %s AND owner_passenger_id = %s
-                        """,
-                        (legacy_id, passenger_id),
-                    )
-            elif order["order_type"] == "trip":
-                cursor.execute(
-                    "SELECT trip_product_id FROM trip_orders WHERE order_id = %s",
-                    (order_id,),
-                )
-                detail = cursor.fetchone()
-                legacy_id = get_legacy_product_id(cursor, detail[0]) if detail else None
-                if legacy_id is not None:
-                    cursor.execute(
-                        "UPDATE trip_recommendations SET booked = FALSE WHERE id = %s",
-                        (legacy_id,),
-                    )
 
             cursor.execute(
                 """
@@ -839,6 +846,23 @@ def update_hotel_order(
             detail = cursor.fetchone()
             if detail is None:
                 raise ValueError("酒店订单明细不存在。")
+            cursor.execute(
+                """
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM hotel_orders other
+                    JOIN orders o ON o.id = other.order_id
+                    WHERE other.hotel_product_id = %s
+                      AND other.order_id <> %s
+                      AND o.status IN ('pending', 'processing', 'confirmed')
+                      AND other.checkin_date < %s
+                      AND other.checkout_date > %s
+                )
+                """,
+                (detail[0], order_id, end_date, start_date),
+            )
+            if cursor.fetchone()[0]:
+                raise ValueError("该酒店产品已被预订（所选日期冲突）。")
             total_amount = detail[1] * (end_date - start_date).days
             cursor.execute(
                 """
@@ -858,15 +882,6 @@ def update_hotel_order(
                 """,
                 (to_utc_datetime(start_date), to_utc_datetime(end_date), total_amount, order_id),
             )
-            legacy_id = get_legacy_product_id(cursor, detail[0])
-            if legacy_id is not None:
-                cursor.execute(
-                    """
-                    UPDATE hotels SET checkin_date = %s, checkout_date = %s
-                    WHERE id = %s AND owner_passenger_id = %s
-                    """,
-                    (start_date, end_date, legacy_id, passenger_id),
-                )
             add_status_history(cursor, order_id, "confirmed", "confirmed", "用户修改酒店入住日期")
     return f"酒店订单 {order['order_no']} 已修改成功。"
 
@@ -909,6 +924,23 @@ def update_car_order(
                 raise ValueError("租车订单明细不存在。")
             pickup_at = to_utc_datetime(pickup_date)
             return_at = to_utc_datetime(return_date)
+            cursor.execute(
+                """
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM car_orders other
+                    JOIN orders o ON o.id = other.order_id
+                    WHERE other.car_product_id = %s
+                      AND other.order_id <> %s
+                      AND o.status IN ('pending', 'processing', 'confirmed')
+                      AND other.pickup_at < %s
+                      AND other.return_at > %s
+                )
+                """,
+                (detail[0], order_id, return_at, pickup_at),
+            )
+            if cursor.fetchone()[0]:
+                raise ValueError("该租车产品已被预订（所选日期冲突）。")
             total_amount = detail[1] * (return_date - pickup_date).days
             cursor.execute(
                 """
@@ -927,15 +959,6 @@ def update_car_order(
                 """,
                 (pickup_at, return_at, total_amount, order_id),
             )
-            legacy_id = get_legacy_product_id(cursor, detail[0])
-            if legacy_id is not None:
-                cursor.execute(
-                    """
-                    UPDATE car_rentals SET start_date = %s, end_date = %s
-                    WHERE id = %s AND owner_passenger_id = %s
-                    """,
-                    (pickup_date, return_date, legacy_id, passenger_id),
-                )
             add_status_history(cursor, order_id, "confirmed", "confirmed", "用户修改租车日期")
     return f"租车订单 {order['order_no']} 已修改成功。"
 
@@ -958,9 +981,9 @@ def update_flight_order(order_id: int, passenger_id: str, new_flight_id: int) ->
                 """
                 SELECT flight_no, departure_airport, arrival_airport,
                        scheduled_departure, scheduled_arrival
-                FROM flights WHERE flight_id = %s
+                FROM flight_products WHERE product_id = %s
                 """,
-                (new_flight_id,),
+                (product["id"],),
             )
             flight = cursor.fetchone()
             if flight is None:
