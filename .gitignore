@@ -38,6 +38,7 @@ pip-wheel-metadata/
 .coverage
 .coverage.*
 htmlcov/
+.agents/**/coverage-*.json
 .mypy_cache/
 .ruff_cache/
 .tox/
@@ -74,3 +75,16 @@ logs/
 # =========================
 node_modules/
 .next/
+
+*.tsbuildinfo
+
+# 本地浏览器验收产物
+/.playwright-cli/
+/.playwright-mcp/
+/output/
+
+# 已迁移的本地会话备份
+/backend/app/data/legacy_user_data/
+
+# 含本地账号的旧数据库
+/backend/app/data/sample/*.sqlite

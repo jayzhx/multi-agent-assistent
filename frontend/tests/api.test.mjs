@@ -1,0 +1,139 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { api, ApiError } from "../lib/api.ts";
+
+test("请求保持同源 Cookie 并发送 JSON", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async (url, options) => {
+      assert.equal(url, "/api/chat");
+      assert.equal(options.credentials, "include");
+      assert.equal(options.body, '{"message":"查询航班"}');
+      return Response.json({ response: "查询结果" });
+    };
+    assert.deepEqual(
+      await api("/chat", {
+        method: "POST",
+        body: JSON.stringify({ message: "查询航班" }),
+      }),
+      { response: "查询结果" },
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("HTTP 200 中的 error 字段不能被当作成功", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => Response.json({ error: "业务请求失败" });
+    await assert.rejects(
+      api("/chat"),
+      (error) => error instanceof ApiError && error.message === "业务请求失败",
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("422 字段错误可以安全转换为可读文字", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () =>
+      Response.json(
+        { detail: [{ loc: ["body", "start_date"], msg: "日期无效" }] },
+        { status: 422 },
+      );
+    await assert.rejects(
+      api("/orders/1/update-request"),
+      (error) => error.status === 422 && error.message.includes("日期无效"),
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("非 JSON 的网关故障不会泄露 HTML 错误页", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () =>
+      new Response("<html>proxy failure</html>", { status: 502 });
+    await assert.rejects(
+      api("/session"),
+      (error) => error.status === 502 && !error.message.includes("<html>"),
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("401 保留身份失效状态用于统一重新登录", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () =>
+      Response.json({ detail: "请先登录" }, { status: 401 });
+    await assert.rejects(
+      api("/orders"),
+      (error) => error instanceof ApiError && error.status === 401,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("会话切换等待会写 Cookie 的旧会话请求完成", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  let finishSession;
+  try {
+    globalThis.fetch = async (url) => {
+      requests.push(url);
+      if (url === "/api/session")
+        await new Promise((resolve) => {
+          finishSession = resolve;
+        });
+      return Response.json({ session_id: "example" });
+    };
+    const reading = api("/session");
+    await new Promise((resolve) => setImmediate(resolve));
+    const switching = api("/sessions/next/activate", { method: "POST" });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(requests, ["/api/session"]);
+    finishSession();
+    await Promise.all([reading, switching]);
+    assert.deepEqual(requests, ["/api/session", "/api/sessions/next/activate"]);
+  } finally {
+    finishSession?.();
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("不把空 JSON 当作有效接口对象", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => Response.json(null);
+    await assert.rejects(api("/orders"), (error) => error instanceof ApiError);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("慢执行记录读取不会阻塞退出请求", async () => {
+  const originalFetch = globalThis.fetch;
+  let finishLog;
+  let logoutStarted = false;
+  try {
+    globalThis.fetch = async (url) => {
+      if (url === '/api/operation-log') await new Promise((resolve) => { finishLog = resolve; });
+      if (url === '/api/auth/logout') logoutStarted = true;
+      return Response.json({ success: true });
+    };
+    const logs = api('/operation-log');
+    await new Promise((resolve) => setImmediate(resolve));
+    const logout = api('/auth/logout', { method: 'POST' });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(logoutStarted, true);
+    finishLog();
+    await Promise.all([logs, logout]);
+  } finally { finishLog?.(); globalThis.fetch = originalFetch; }
+});

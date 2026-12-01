@@ -1,0 +1,649 @@
+from fastapi import FastAPI, Request, Depends, HTTPException
+from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.middleware.cors import CORSMiddleware
+from datetime import datetime
+import uuid
+import asyncio
+import json
+
+from backend.app.services.chat_service import (
+    process_user_decision,
+    process_user_message,
+)
+from backend.app.services.order_service import (
+    get_order_detail,
+    query_user_orders,
+)
+from backend.app.core.settings import get_settings
+from backend.app.core.humanloop_manager import approvals_enabled
+from backend.app.schemas.api import (
+    ApprovalDecision,
+    AuthPayload,
+    ChatMessage,
+    OrderUpdatePayload,
+    RegisterPayload,
+)
+from backend.app.db.user_data_manager import (
+    get_latest_user_session_id,
+    get_user_session,
+    get_user_sessions,
+    session_belongs_to_user,
+    sync_session_identity,
+    update_user_chat_history,
+    get_pending_action,
+    get_operation_log,
+    set_pending_action,
+)
+from backend.app.core.auth_manager import (
+    initialize_auth_schema,
+    create_user,
+    authenticate_user,
+    create_auth_token,
+    get_user_from_token,
+)
+from backend.app.integrations.feishu.approval_service import (
+    FeishuApprovalError,
+    check_feishu_readiness,
+    create_approval_instance,
+    get_approval_instance,
+)
+from backend.app.integrations.feishu.approval_summary import (
+    build_approval_details,
+    summarize_approval_details,
+)
+from backend.app.integrations.feishu.event_service import (
+    FeishuEventMappingError,
+    apply_feishu_status,
+)
+
+# Load environment variables
+settings = get_settings()
+
+app = FastAPI()
+initialize_auth_schema()
+
+from backend.app.admin.catalog import seed_catalog
+from backend.app.admin.routes import router as admin_router
+from backend.app.admin.runtime import apply_settings
+
+seed_catalog()
+apply_settings()
+app.include_router(admin_router)
+
+configured_origins = [
+    origin.strip()
+    for origin in settings.FRONTEND_ORIGINS.split(",")
+    if origin.strip()
+]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=configured_origins,
+    allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?",
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+def build_public_user(user: dict) -> dict:
+    return {
+        "id": user["id"],
+        "username": user["username"],
+        "passenger_id": user["passenger_id"],
+        "created_at": user["created_at"],
+        "roles": user.get("roles", ["user"]),
+        "status": user.get("status", "active"),
+    }
+
+
+def apply_auth_cookie(response: JSONResponse, user_id: int):
+    auth_token = create_auth_token(user_id)
+    response.set_cookie(
+        key="auth_token",
+        value=auth_token,
+        httponly=True,
+        samesite="lax",
+        max_age=60 * 60 * 24 * 30,
+    )
+
+
+def clear_auth_cookie(response: JSONResponse):
+    response.delete_cookie("auth_token")
+    response.delete_cookie("session_id")
+
+
+def apply_session_cookie(response: JSONResponse, session_id: str) -> None:
+    response.set_cookie(
+        key="session_id",
+        value=session_id,
+        httponly=True,
+        samesite="lax",
+        max_age=60 * 60 * 24 * 30,
+    )
+
+
+def build_public_pending_action(action: dict) -> dict:
+    """为审批界面补充可读摘要，同时保留原始工具参数供执行。"""
+    approval_details = build_approval_details(action)
+    return {
+        **action,
+        "approval_summary": summarize_approval_details(approval_details),
+        "approval_details": approval_details,
+    }
+
+
+async def create_pending_approval(session_id: str, action: dict) -> dict:
+    """保存待审批动作，并在配置完整时同步创建飞书实例。"""
+    action_id = set_pending_action(session_id, action)
+    instance_code = None
+    try:
+        instance_code = await create_approval_instance(action_id, action)
+    except FeishuApprovalError as error:
+        from backend.app.db.user_data_manager import add_operation_log
+        add_operation_log(session_id, {
+            "type": "error",
+            "title": "飞书审批创建失败",
+            "content": str(error),
+        })
+    return {
+        "pending_action": build_public_pending_action(action),
+        "action_id": action_id,
+        "feishu_instance_code": instance_code,
+    }
+
+
+def get_current_user(request: Request) -> dict:
+    auth_token = request.cookies.get("auth_token")
+    current_user = get_user_from_token(auth_token)
+    if current_user is None:
+        raise HTTPException(status_code=401, detail="请先登录后再继续操作。")
+    return current_user
+
+
+def build_session_data(session_id: str, current_user: dict) -> dict:
+    config = {
+        "thread_id": session_id,
+        "passenger_id": current_user["passenger_id"],
+        "user_id": current_user["id"],
+    }
+    user_profile = build_public_user(current_user)
+
+    # 将登录用户身份同步到当前会话，避免仍然使用匿名默认乘机人。
+    session_data = sync_session_identity(session_id, user_profile, config)
+
+    return {
+        "session_id": session_id,
+        "config": config,
+        "user": user_profile,
+        "user_data": session_data
+    }
+
+
+def get_session_data(
+    request: Request,
+    current_user: dict = Depends(get_current_user),
+):
+    """读取当前用户选中的会话，无效 Cookie 自动回退到最近会话。"""
+    requested_session_id = request.cookies.get("session_id")
+    session_id = requested_session_id
+    if not session_id or not session_belongs_to_user(session_id, current_user["id"]):
+        session_id = get_latest_user_session_id(current_user["id"])
+    if not session_id:
+        session_id = f"user-{current_user['id']}"
+    return build_session_data(session_id, current_user)
+
+
+@app.post("/auth/register")
+async def register(register_payload: RegisterPayload):
+    """Create a user and start a logged-in session."""
+    try:
+        current_user = create_user(
+            register_payload.username,
+            register_payload.password,
+            register_payload.passenger_id,
+        )
+    except ValueError as error:
+        return JSONResponse(content={"error": str(error)}, status_code=400)
+
+    response = JSONResponse(content={"user": build_public_user(current_user)})
+    apply_auth_cookie(response, current_user["id"])
+    apply_session_cookie(response, f"user-{current_user['id']}")
+    return response
+
+
+@app.post("/auth/login")
+async def login(auth_payload: AuthPayload):
+    """Authenticate user and return login state."""
+    current_user = authenticate_user(auth_payload.username, auth_payload.password)
+    if current_user is None:
+        return JSONResponse(content={"error": "用户名或密码错误。"}, status_code=401)
+
+    response = JSONResponse(content={"user": build_public_user(current_user)})
+    apply_auth_cookie(response, current_user["id"])
+    session_id = get_latest_user_session_id(current_user["id"]) or f"user-{current_user['id']}"
+    apply_session_cookie(response, session_id)
+    return response
+
+
+@app.post("/auth/logout")
+async def logout():
+    """Clear current login state."""
+    response = JSONResponse(content={"success": True})
+    clear_auth_cookie(response)
+    return response
+
+
+@app.get("/auth/me")
+async def get_current_user_endpoint(request: Request):
+    """Return current authenticated user info."""
+    current_user = get_user_from_token(request.cookies.get("auth_token"))
+    if current_user is None:
+        return JSONResponse(content={"authenticated": False})
+
+    response = JSONResponse(content={
+        "authenticated": True,
+        "user": build_public_user(current_user),
+    })
+    requested_session_id = request.cookies.get("session_id")
+    session_id = requested_session_id
+    if not session_id or not session_belongs_to_user(session_id, current_user["id"]):
+        session_id = get_latest_user_session_id(current_user["id"]) or f"user-{current_user['id']}"
+    apply_session_cookie(response, session_id)
+    return response
+
+@app.get("/")
+async def get_chat_page():
+    """返回当前 API 服务状态。"""
+    return JSONResponse(content={
+        "service": "multi-agent-assistent-api",
+        "approvals_enabled": settings.ENABLE_APPROVALS,
+    })
+
+@app.get("/session")
+async def get_session_endpoint(session_data: dict = Depends(get_session_data)):
+    """Return current session data for standalone frontends."""
+    response = JSONResponse(content={
+        "session_id": session_data["session_id"],
+        "user": session_data["user"],
+        "chat_history": session_data["user_data"].get("chat_history", []),
+        "approvals_enabled": settings.ENABLE_APPROVALS,
+    })
+    apply_session_cookie(response, session_data["session_id"])
+    return response
+
+
+@app.get("/sessions")
+async def get_sessions_endpoint(session_data: dict = Depends(get_session_data)):
+    """返回当前用户的全部会话。"""
+    return JSONResponse(content={
+        "sessions": get_user_sessions(session_data["user"]["id"]),
+        "active_session_id": session_data["session_id"],
+    })
+
+
+@app.post("/sessions")
+async def create_session_endpoint(current_user: dict = Depends(get_current_user)):
+    """创建并激活一个新的独立会话。"""
+    session_id = f"user-{current_user['id']}-{uuid.uuid4().hex}"
+    session_data = build_session_data(session_id, current_user)
+    response = JSONResponse(content={
+        "session_id": session_id,
+        "chat_history": session_data["user_data"].get("chat_history", []),
+        "approvals_enabled": settings.ENABLE_APPROVALS,
+    })
+    apply_session_cookie(response, session_id)
+    return response
+
+
+@app.post("/sessions/{session_id}/activate")
+async def activate_session_endpoint(
+    session_id: str,
+    current_user: dict = Depends(get_current_user),
+):
+    """校验归属后切换当前会话。"""
+    if not session_belongs_to_user(session_id, current_user["id"]):
+        raise HTTPException(status_code=404, detail="会话不存在或不属于当前用户。")
+    session_data = build_session_data(session_id, current_user)
+    response = JSONResponse(content={
+        "session_id": session_id,
+        "chat_history": session_data["user_data"].get("chat_history", []),
+        "approvals_enabled": settings.ENABLE_APPROVALS,
+    })
+    apply_session_cookie(response, session_id)
+    return response
+
+@app.post("/chat")
+async def chat(chat_message: ChatMessage, session_data: dict = Depends(get_session_data)):
+    """Process a chat message and return the AI response."""
+    try:
+        # Process the user message
+        ai_response = await process_user_message(session_data, chat_message.message)
+
+        # Update the user's chat history
+        update_user_chat_history(session_data["session_id"], chat_message.message, ai_response)
+
+        # Return the AI response
+        return JSONResponse(content={"response": ai_response})
+
+    except Exception as e:
+        # Log the error for debugging
+        print(f"Error processing chat message: {e}")
+        # Return a user-friendly error message
+        return JSONResponse(content={"error": "An unexpected error occurred. Please try again later."}, status_code=500)
+
+_chat_stream_tasks = set()
+
+
+@app.post("/chat/stream")
+async def chat_stream(chat_message: ChatMessage, session_data: dict = Depends(get_session_data)):
+    """实时发送本轮正文和处理流程，保存历史后才发送完成事件。"""
+    queue = asyncio.Queue()
+    steps = {}
+
+    async def emit(event):
+        if event["type"] == "step":
+            steps[event["id"]] = {**event, "timestamp": datetime.now().isoformat()}
+        await queue.put(event)
+
+    async def process():
+        try:
+            response = await process_user_message(session_data, chat_message.message, emit=emit)
+            await asyncio.to_thread(
+                update_user_chat_history, session_data["session_id"], chat_message.message, response,
+                steps=list(steps.values()),
+            )
+            await queue.put({"type": "done", "response": response})
+        except Exception:
+            await queue.put({"type": "error", "message": "处理请求时出现异常，请刷新会话和订单核对结果。"})
+        finally:
+            await queue.put(None)
+
+    # 浏览器断开后仍保存业务结果，避免取消或重复执行已经开始的操作。
+    task = asyncio.create_task(process())
+    _chat_stream_tasks.add(task)
+    task.add_done_callback(_chat_stream_tasks.discard)
+
+    async def events():
+        while True:
+            try:
+                event = await asyncio.wait_for(queue.get(), timeout=15)
+            except asyncio.TimeoutError:
+                yield ": keep-alive\n\n"
+                continue
+            if event is None:
+                break
+            yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(events(), media_type="text/event-stream", headers={
+        "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no",
+    })
+
+
+# HITL (Human-in-the-Loop) endpoints
+
+@app.get("/pending-action")
+async def get_pending_action_endpoint(session_data: dict = Depends(get_session_data)):
+    """Check if there is a pending action requiring user approval."""
+    if not approvals_enabled():
+        return JSONResponse(content={"enabled": False, "pending_action": None, "message": "当前未启用审批功能。"})
+
+    try:
+        pending_action = get_pending_action(session_data["session_id"])
+        if pending_action:
+            return JSONResponse(content={"pending_action": build_public_pending_action(pending_action)})
+        else:
+            return JSONResponse(content={"pending_action": None})
+    except Exception as e:
+        print(f"Error checking pending action: {e}")
+        return JSONResponse(content={"error": "An unexpected error occurred. Please try again later."}, status_code=500)
+
+
+@app.post("/approve-action")
+async def approve_action(request: Request, session_data: dict = Depends(get_session_data)):
+    """Approve a pending action."""
+    if not approvals_enabled():
+        return JSONResponse(content={"enabled": False, "response": "当前版本未启用审批功能。"})
+
+    try:
+        # Process the user's approval decision
+        from backend.app.services.chat_service import process_user_decision
+        ai_response = await process_user_decision(session_data, "approve")
+
+        # Update the user's chat history
+        update_user_chat_history(session_data["session_id"], "[User approved action]", ai_response)
+
+        # Return the AI response
+        return JSONResponse(content={"response": ai_response})
+
+    except Exception as e:
+        # Log the error for debugging
+        print(f"Error processing approval: {e}")
+        # Return a user-friendly error message
+        return JSONResponse(content={"error": "An unexpected error occurred. Please try again later."}, status_code=500)
+
+
+@app.post("/reject-action")
+async def reject_action(request: Request, session_data: dict = Depends(get_session_data)):
+    """Reject a pending action."""
+    if not approvals_enabled():
+        return JSONResponse(content={"enabled": False, "response": "当前版本未启用审批功能。"})
+
+    try:
+        # Process the user's rejection decision
+        from backend.app.services.chat_service import process_user_decision
+        ai_response = await process_user_decision(session_data, "reject")
+
+        # Update the user's chat history
+        update_user_chat_history(session_data["session_id"], "[User rejected action]", ai_response)
+
+        # Return the AI response
+        return JSONResponse(content={"response": ai_response})
+
+    except Exception as e:
+        # Log the error for debugging
+        print(f"Error processing rejection: {e}")
+        # Return a user-friendly error message
+        return JSONResponse(content={"error": "An unexpected error occurred. Please try again later."}, status_code=500)
+
+@app.get("/operation-log")
+async def get_operation_log_endpoint(session_data: dict = Depends(get_session_data)):
+    """Get the operation log for the current session."""
+    try:
+        # Get only the most recent 20 log entries to reduce data transfer
+        operation_log = get_operation_log(session_data["session_id"], limit=20)
+        return JSONResponse(content={"operation_log": operation_log})
+    except Exception as e:
+        print(f"Error retrieving operation log: {e}")
+        return JSONResponse(content={"error": "An unexpected error occurred. Please try again later."}, status_code=500)
+
+
+@app.get("/orders")
+async def get_orders_endpoint(
+    status: str | None = None,
+    order_type: str | None = None,
+    page: int = 1,
+    page_size: int = 10,
+    current_user: dict = Depends(get_current_user),
+):
+    """返回当前登录用户筛选和分页后的订单列表。"""
+    result = query_user_orders(
+        current_user["id"],
+        status=status,
+        order_type=order_type,
+        page=page,
+        page_size=page_size,
+    )
+    return JSONResponse(content={"orders": result["items"], "pagination": {
+        "total": result["total"],
+        "page": result["page"],
+        "page_size": result["page_size"],
+    }})
+
+
+@app.get("/orders/{order_id}")
+async def get_order_detail_endpoint(
+    order_id: int,
+    current_user: dict = Depends(get_current_user),
+):
+    """返回当前登录用户的订单详情。"""
+    try:
+        order = get_order_detail(current_user["id"], order_id)
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    return JSONResponse(content={"order": order})
+
+
+@app.post("/orders/{order_id}/cancel-request")
+async def request_order_cancellation(
+    order_id: int,
+    session_data: dict = Depends(get_session_data),
+):
+    """为订单取消创建待审批动作。"""
+    try:
+        order = get_order_detail(session_data["user"]["id"], order_id)
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    tool_names = {
+        "flight": "cancel_ticket",
+        "hotel": "cancel_hotel",
+        "car": "cancel_car_rental",
+        "trip": "cancel_excursion",
+    }
+    action = {
+        "tool_calls": [{
+            "id": f"order-cancel-{uuid.uuid4().hex}",
+            "name": tool_names[order["order_type"]],
+            "args": {"order_id": order_id},
+        }],
+        "timestamp": datetime.now().timestamp(),
+    }
+    return JSONResponse(content=await create_pending_approval(session_data["session_id"], action))
+
+
+@app.post("/orders/{order_id}/update-request")
+async def request_order_update(
+    order_id: int,
+    payload: OrderUpdatePayload,
+    session_data: dict = Depends(get_session_data),
+):
+    """为订单改期或改签创建待审批动作。"""
+    try:
+        order = get_order_detail(session_data["user"]["id"], order_id)
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+
+    order_type = order["order_type"]
+    if order_type == "flight":
+        if payload.new_flight_id is None:
+            raise HTTPException(status_code=400, detail="航班改签需要 new_flight_id。")
+        tool_name = "update_ticket_to_new_flight"
+        args = {"order_id": order_id, "new_flight_id": payload.new_flight_id}
+    elif order_type == "hotel":
+        if payload.start_date is None or payload.end_date is None:
+            raise HTTPException(status_code=400, detail="酒店修改需要入住和退房日期。")
+        tool_name = "update_hotel"
+        args = {
+            "order_id": order_id,
+            "checkin_date": payload.start_date.isoformat(),
+            "checkout_date": payload.end_date.isoformat(),
+        }
+    elif order_type == "car":
+        if payload.start_date is None or payload.end_date is None:
+            raise HTTPException(status_code=400, detail="租车修改需要取车和还车日期。")
+        tool_name = "update_car_rental"
+        args = {
+            "order_id": order_id,
+            "start_date": payload.start_date.isoformat(),
+            "end_date": payload.end_date.isoformat(),
+        }
+    else:
+        if payload.start_date is None:
+            raise HTTPException(status_code=400, detail="行程修改需要出行日期。")
+        tool_name = "update_excursion"
+        args = {
+            "order_id": order_id,
+            "visit_date": payload.start_date.isoformat(),
+            "participant_count": payload.participant_count,
+        }
+
+    action = {
+        "tool_calls": [{
+            "id": f"order-update-{uuid.uuid4().hex}",
+            "name": tool_name,
+            "args": args,
+        }],
+        "timestamp": datetime.now().timestamp(),
+    }
+    return JSONResponse(content=await create_pending_approval(session_data["session_id"], action))
+
+
+@app.post("/orders/{order_id}/retry-request")
+async def request_order_retry(
+    order_id: int,
+    session_data: dict = Depends(get_session_data),
+):
+    """为失败订单创建供应商下单重试审批。"""
+    try:
+        order = get_order_detail(session_data["user"]["id"], order_id)
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    if order["status"] != "failed":
+        raise HTTPException(status_code=400, detail="只有失败订单可以重试。")
+    action = {
+        "tool_calls": [{
+            "id": f"order-retry-{uuid.uuid4().hex}",
+            "name": "retry_order_booking",
+            "args": {"order_id": order_id},
+        }],
+        "timestamp": datetime.now().timestamp(),
+    }
+    return JSONResponse(content=await create_pending_approval(session_data["session_id"], action))
+
+
+@app.get("/feishu/config-status")
+async def get_feishu_config_status(current_user: dict = Depends(get_current_user)):
+    """返回飞书审批配置状态，不暴露任何密钥。"""
+    return JSONResponse(content=await check_feishu_readiness())
+
+
+@app.post("/feishu/events")
+async def receive_feishu_event(request: Request):
+    """接收飞书审批回调和 URL 校验请求。"""
+    payload = await request.json()
+    token = payload.get("token") or (payload.get("header") or {}).get("token")
+    if settings.FEISHU_VERIFICATION_TOKEN and token != settings.FEISHU_VERIFICATION_TOKEN:
+        raise HTTPException(status_code=403, detail="飞书回调校验失败。")
+    if payload.get("challenge"):
+        return JSONResponse(content={"challenge": payload["challenge"]})
+
+    event = payload.get("event") or {}
+    instance_code = event.get("instance_code") or event.get("approval_instance_code")
+    external_status = event.get("status")
+    if not instance_code or not external_status:
+        return JSONResponse(content={"success": True, "ignored": True})
+    try:
+        result = await apply_feishu_status(instance_code, external_status)
+    except FeishuEventMappingError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    return JSONResponse(content={"success": True, "response": result})
+
+
+@app.post("/feishu/approvals/{instance_code}/sync")
+async def sync_feishu_approval(
+    instance_code: str,
+    current_user: dict = Depends(get_current_user),
+):
+    """主动查询飞书审批状态，便于本地开发环境完成闭环。"""
+    try:
+        instance = await get_approval_instance(instance_code)
+    except FeishuApprovalError as error:
+        raise HTTPException(status_code=502, detail=str(error)) from error
+    external_status = instance.get("status")
+    if not external_status:
+        raise HTTPException(status_code=502, detail="飞书没有返回审批状态。")
+    try:
+        result = await apply_feishu_status(instance_code, external_status)
+    except FeishuEventMappingError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    return JSONResponse(content={"status": external_status, "response": result})
