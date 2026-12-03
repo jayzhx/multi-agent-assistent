@@ -1,0 +1,97 @@
+{
+  "output_file": "F:\\develop\\myProject\\multi-agent-assistent\\docs\\product\\深圳采集_20261202\\深圳_产品导入资料_全区域_20261202.xlsx",
+  "product_count": 69,
+  "flight_count": 9,
+  "hotel_count": 30,
+  "car_count": 30,
+  "coverage": {
+    "福田区": {
+      "hotel": 3,
+      "car": 3
+    },
+    "罗湖区": {
+      "hotel": 3,
+      "car": 3
+    },
+    "南山区": {
+      "hotel": 3,
+      "car": 3
+    },
+    "盐田区": {
+      "hotel": 3,
+      "car": 3
+    },
+    "宝安区": {
+      "hotel": 3,
+      "car": 3
+    },
+    "龙岗区": {
+      "hotel": 3,
+      "car": 3
+    },
+    "龙华区": {
+      "hotel": 3,
+      "car": 3
+    },
+    "坪山区": {
+      "hotel": 3,
+      "car": 3
+    },
+    "光明区": {
+      "hotel": 3,
+      "car": 3
+    },
+    "大鹏新区": {
+      "hotel": 3,
+      "car": 3
+    }
+  },
+  "origins": {
+    "北京": 3,
+    "上海": 3,
+    "成都": 3
+  },
+  "all_flights_inbound_to_shenzhen": true,
+  "one_quote_per_product": true,
+  "all_active_false": true,
+  "selected_hotel_quotes_with_restrictions": 22,
+  "sheet_rows": {
+    "flight_products": 9,
+    "hotel_products": 30,
+    "car_products": 30,
+    "待补充资料": 6,
+    "导入说明": 49
+  },
+  "template_unchanged": true,
+  "template_sha256": "877f311a29ce508a2f0c3a910e387adf1514af6e5a6b2ffb6d83407e5ebbf93a",
+  "output_sha256": "241ac33761d27c46385c86cfb640034fa95ef221b679fa3a9bcc9a2deaf6adc9",
+  "source_sha256": {
+    "coverage_scope.json": "9e07189f926f96e8e30c2e6c49696f3aad1ca1c960d9931a428d97ac9552589b",
+    "ctrip_cars.json": "c1b15529b78b57450ea9d443affef11f02a9d4da7d7953599c178dd7845c5019",
+    "ctrip_flights.json": "b9d0f59d18dab35a987c17841d3301b8d61e1ec0749efd0987eedc0189216967",
+    "ctrip_hotels.json": "cd60216bc8791a284fa38604681915b895f8067f091ee47b3e1a3f2cc546b1cf",
+    "hotel_candidates.json": "f80a8eb367ce6006e060e9953645ba34873d5e3ee3e10f6e4e22224a67b4320e"
+  },
+  "checks_passed": [
+    "表名表头列序一致",
+    "ZIP与XML有效",
+    "原生数值及布尔FALSE",
+    "JSON对象及字段长度",
+    "全文件编码去重",
+    "30家酒店去重",
+    "区内车型去重",
+    "每区酒店及租车各至少3条",
+    "航班仅到深圳及跨日校验",
+    "租车费项与完整总价勾稽",
+    "冻结首行和扩展筛选打印范围",
+    "未写账号、乘客或追踪令牌"
+  ],
+  "not_verified": [
+    "实际接口上传与数据库导入",
+    "数据库既有编码冲突",
+    "实时库存及最终应付价",
+    "销售授权",
+    "优惠资格及航班税费",
+    "部分租车门店信息及押金取消细则"
+  ]
+}

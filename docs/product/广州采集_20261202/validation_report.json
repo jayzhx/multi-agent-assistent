@@ -1,0 +1,66 @@
+{
+  "output_file": "F:\\develop\\myProject\\multi-agent-assistent\\docs\\product\\广州采集_20261202\\广州_产品导入资料_同程携程_20261202_已校验.xlsx",
+  "template_sha256": "877f311a29ce508a2f0c3a910e387adf1514af6e5a6b2ffb6d83407e5ebbf93a",
+  "output_sha256": "7e23ddd0802429944d1151ba7b544ef223803c028f530a29267b91beeb13d056",
+  "sheet_rows_excluding_headers": {
+    "flight_products": 9,
+    "hotel_products": 23,
+    "car_products": 9,
+    "待补充资料": 6,
+    "导入说明": 62
+  },
+  "hotel_distinct_properties_by_district": {
+    "天河区": 3,
+    "海珠区": 3,
+    "番禺区": 3
+  },
+  "product_rows_by_district": {
+    "flight_products": {},
+    "hotel_products": {
+      "天河区": 6,
+      "海珠区": 8,
+      "番禺区": 9
+    },
+    "car_products": {
+      "天河区": 3,
+      "海珠区": 3,
+      "番禺区": 3
+    }
+  },
+  "flight_routes": {
+    "PEK": 3,
+    "SHA": 3,
+    "CTU": 3
+  },
+  "all_products_inactive": true,
+  "product_count": 41,
+  "source_sha256": {
+    "ctrip_cars.json": "992f118ad691f7bf302b5f7e91bbe874f188918c072b38d3033c1e8dc5185d4c",
+    "ly_flights.json": "322b646acb02edecab80b3a8a7d5f2a8a294256a9f95dec93168c42ffb7adc9d",
+    "ly_hotels.json": "ae8f345f284ea190fa9c7232d483155dfdb45cd487019ffd8d8e4e6873c6895b"
+  },
+  "checks_passed": [
+    "原模版文件未改动",
+    "五张表名和列顺序与原模版一致",
+    "工作簿ZIP与所有XML解析通过",
+    "产品编码全文件唯一且大写",
+    "原生Excel金额及布尔类型",
+    "JSON对象与必填长度校验",
+    "航班机场码、时区和跨日到达校验",
+    "酒店日期及入住限制保留",
+    "租车同一报价费用勾稽",
+    "各区至少3家酒店和3种车型",
+    "未残留深圳旧说明",
+    "未保存账号或乘客资料"
+  ],
+  "not_verified": [
+    "实际上传接口及数据库导入",
+    "数据库现有产品冲突",
+    "库存及最终订单核价",
+    "销售授权",
+    "优惠资格",
+    "航班税费包含范围",
+    "儿童年龄与加床规则",
+    "全部租车供应商地址、押金及取消截止时间"
+  ]
+}

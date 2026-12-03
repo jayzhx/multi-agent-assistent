@@ -1,0 +1,21 @@
+{
+  "city": "深圳",
+  "districts": [
+    "福田区",
+    "罗湖区",
+    "南山区",
+    "盐田区",
+    "宝安区",
+    "龙岗区",
+    "龙华区",
+    "坪山区",
+    "光明区",
+    "大鹏新区"
+  ],
+  "district_scope": "9个行政区和大鹏新区1个功能区；不含位于汕尾市的深汕特别合作区",
+  "official_source": "https://mzj.sz.gov.cn/szmz/pc/bmxx/mzfwzy/xzqh/bmxx/content/post_2925240.html",
+  "dapeng_car_poi": "大鹏所城",
+  "dapeng_source": "https://wtl.sz.gov.cn/ggfw/whl/shwhttylb/content/post_11653799.html",
+  "dapeng_normalization": "携程部分POI地址沿用龙岗区文字；大鹏所城按文旅主管部门公布的所在区归入大鹏新区，不重复计入龙岗区",
+  "ly_status": "同程要求账号安全验证；用户暂时无法完成，未绕过；最终产品均由携程取得"
+}

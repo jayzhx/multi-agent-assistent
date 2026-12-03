@@ -1,0 +1,2776 @@
+[
+  {
+    "district": "福田区",
+    "id": "63020198",
+    "name": "维也纳酒店(深圳世界之窗侨城东地铁站店)",
+    "address": "广东深圳福田区深南大道9023号新浩城花园西门",
+    "hotel_id": "63020198",
+    "source_platform": "携程",
+    "source_url": "https://hotels.ctrip.com/hotels/detail/?cityId=30&hotelId=63020198&checkIn=2026-12-03&checkOut=2026-12-04&adult=2&children=0&crn=1&curr=CNY",
+    "captured_at": "2026-12-02T08:11:31.338Z",
+    "room_type": "高级大床房",
+    "sale_room_id": "1872671919",
+    "physical_room_id": "277062014",
+    "price": 376,
+    "price_display": "¥376",
+    "price_info": {
+      "currency": "CNY",
+      "taxText": "",
+      "deletePrice": ""
+    },
+    "total_price_info": {
+      "quantityDays": {
+        "title": "1间 x 1晚",
+        "content": "¥376"
+      },
+      "total": {
+        "title": "到店付",
+        "content": "¥376",
+        "localPriceDesc": ""
+      }
+    },
+    "max_guests": 2,
+    "guest_policy": {
+      "guestCount": 2,
+      "childCount": 0,
+      "countHover": "",
+      "childTitle": "",
+      "childHover": [
+        "这间客房最多可容纳2位客人，适合您的团队入住"
+      ],
+      "childType": 0
+    },
+    "query": {
+      "checkIn": "20261203",
+      "checkOut": "20261204",
+      "adult": 2,
+      "childInfoItems": [],
+      "roomQuantity": 1
+    },
+    "meal": "无早餐",
+    "cancellation": "免费取消",
+    "cancel_steps": [],
+    "payment": "到店付",
+    "bed": "1张1.8米大床",
+    "area": "20平方米",
+    "window": "无窗",
+    "floor": "2层",
+    "tags": [
+      "无窗",
+      "维也纳旗舰店",
+      "到店付",
+      "1分钟确认",
+      "酒店开票",
+      "1张1.8米大床",
+      "2人入住",
+      "无早餐",
+      "免费取消"
+    ],
+    "rate_labels": [],
+    "rate_supplier": [
+      "维也纳旗舰店"
+    ],
+    "member_restricted": false,
+    "selection_rule": "每家酒店仅一个房型方案，优先无会员新客学生限制且无促销标签的普通可订报价，不拆分折扣变体"
+  },
+  {
+    "id": "107375796",
+    "name": "丽霖酒店(深圳福田区赤尾地铁站店)",
+    "district": "福田区",
+    "address": "广东深圳福田区福舍楼101福宁街2号",
+    "hotel_id": "107375796",
+    "source_platform": "携程",
+    "source_url": "https://hotels.ctrip.com/hotels/detail/?cityId=30&hotelId=107375796&checkIn=2026-12-03&checkOut=2026-12-04&adult=2&children=0&crn=1&curr=CNY",
+    "captured_at": "2026-12-02T08:12:30.730Z",
+    "room_type": "严选丨高级大床房",
+    "sale_room_id": "1391399387",
+    "physical_room_id": "436286439",
+    "price": 243,
+    "price_display": "¥243",
+    "price_info": {
+      "currency": "CNY",
+      "taxText": "",
+      "deletePrice": "¥382"
+    },
+    "total_price_info": {
+      "quantityDays": {
+        "title": "1间 x 1晚",
+        "content": "¥382"
+      },
+      "total": {
+        "title": "在线付",
+        "content": "¥243",
+        "localPriceDesc": ""
+      }
+    },
+    "max_guests": 2,
+    "guest_policy": {
+      "guestCount": 2,
+      "childCount": 0,
+      "countHover": "",
+      "childTitle": "",
+      "childHover": [
+        "这间客房最多可容纳2位客人，适合您的团队入住"
+      ],
+      "childType": 0
+    },
+    "query": {
+      "checkIn": "20261203",
+      "checkOut": "20261204",
+      "adult": 2,
+      "childInfoItems": [],
+      "roomQuantity": 1
+    },
+    "meal": "无早餐",
+    "cancellation": "入住当天23:59前可免费取消",
+    "cancel_steps": [
+      {
+        "deadline": "2026-12-04T00:00:00+08:00",
+        "start": "2026-12-02T16:12:00+08:00",
+        "policy": "免费取消",
+        "description": "免费"
+      },
+      {
+        "deadline": "",
+        "start": "2026-12-04T00:00:00+08:00",
+        "policy": "不可取消",
+        "description": "不可取消"
+      }
+    ],
+    "payment": "在线付",
+    "bed": "1张1.8米大床",
+    "area": "19–22平方米",
+    "window": "有窗",
+    "floor": "5层",
+    "tags": [
+      "3项优惠139",
+      "3项优惠139",
+      "新客体验钻石",
+      "折扣券",
+      "6.4折",
+      "礼",
+      "在线付·可先住后付",
+      "立即确认",
+      "酒店开票",
+      "1张1.8米大床",
+      "2人入住",
+      "无早餐",
+      "限时取消"
+    ],
+    "rate_labels": [
+      "新客体验钻石",
+      "折扣券",
+      "3项优惠139"
+    ],
+    "rate_supplier": [],
+    "member_restricted": true,
+    "selection_rule": "每家酒店仅一个房型方案，优先无会员新客学生限制且无促销标签的普通可订报价，不拆分折扣变体"
+  },
+  {
+    "id": "115059082",
+    "name": "金谷荟居(体育中心八卦岭地铁站店)",
+    "district": "福田区",
+    "address": "广东深圳福田区园岭街道鹏盛社区八卦路八卦岭工业区5栋2层",
+    "hotel_id": "115059082",
+    "source_platform": "携程",
+    "source_url": "https://hotels.ctrip.com/hotels/detail/?cityId=30&hotelId=115059082&checkIn=2026-12-03&checkOut=2026-12-04&adult=2&children=0&crn=1&curr=CNY",
+    "captured_at": "2026-12-02T08:12:33.480Z",
+    "room_type": "怡悦全景大床房",
+    "sale_room_id": "1498093348",
+    "physical_room_id": "469496214",
+    "price": 170,
+    "price_display": "¥170",
+    "price_info": {
+      "currency": "CNY",
+      "taxText": "",
+      "deletePrice": "¥230"
+    },
+    "total_price_info": {
+      "quantityDays": {
+        "title": "1间 x 1晚",
+        "content": "¥230"
+      },
+      "total": {
+        "title": "在线付",
+        "content": "¥170",
+        "localPriceDesc": ""
+      }
+    },
+    "max_guests": 2,
+    "guest_policy": {
+      "guestCount": 2,
+      "childCount": 0,
+      "countHover": "",
+      "childTitle": "",
+      "childHover": [
+        "这间客房最多可容纳2位客人，适合您的团队入住"
+      ],
+      "childType": 0
+    },
+    "query": {
+      "checkIn": "20261203",
+      "checkOut": "20261204",
+      "adult": 2,
+      "childInfoItems": [],
+      "roomQuantity": 1
+    },
+    "meal": "无早餐",
+    "cancellation": "入住当天18:00前可免费取消",
+    "cancel_steps": [
+      {
+        "deadline": "2026-12-03T18:00:00+08:00",
+        "start": "2026-12-02T16:12:00+08:00",
+        "policy": "免费取消",
+        "description": "免费"
+      },
+      {
+        "deadline": "2026-12-03T21:00:00+08:00",
+        "start": "2026-12-03T18:00:00+08:00",
+        "policy": "取消收取¥51",
+        "description": "¥51"
+      },
+      {
+        "deadline": "",
+        "start": "2026-12-03T21:00:00+08:00",
+        "policy": "不可取消",
+        "description": "不可取消"
+      }
+    ],
+    "payment": "在线付",
+    "bed": "1张1.51米大床",
+    "area": "24平方米",
+    "window": "有窗",
+    "floor": "2层",
+    "tags": [
+      "3项优惠60",
+      "3项优惠60",
+      "新客体验钻石",
+      "门店首单",
+      "7.4折",
+      "在线付·可先住后付",
+      "立即确认",
+      "酒店开票",
+      "1张1.51米大床",
+      "2人入住",
+      "无早餐",
+      "限时取消"
+    ],
+    "rate_labels": [
+      "新客体验钻石",
+      "门店首单",
+      "3项优惠60"
+    ],
+    "rate_supplier": [],
+    "member_restricted": true,
+    "selection_rule": "每家酒店仅一个房型方案，优先无会员新客学生限制且无促销标签的普通可订报价，不拆分折扣变体"
+  },
+  {
+    "id": "1598492",
+    "name": "7天酒店(深圳南头古城南山地铁站店)",
+    "district": "南山区",
+    "address": "广东深圳南山区南头街道学府西路151-6号大陆庄园",
+    "hotel_id": "1598492",
+    "source_platform": "携程",
+    "source_url": "https://hotels.ctrip.com/hotels/detail/?cityId=30&hotelId=1598492&checkIn=2026-12-03&checkOut=2026-12-04&adult=2&children=0&crn=1&curr=CNY",
+    "captured_at": "2026-12-02T08:12:35.640Z",
+    "room_type": "标准大床房【恒温卫浴+裸睡级床品】",
+    "sale_room_id": "2297009922",
+    "physical_room_id": "330562632",
+    "price": 217,
+    "price_display": "¥217",
+    "price_info": {
+      "currency": "CNY",
+      "taxText": "",
+      "deletePrice": "¥229"
+    },
+    "total_price_info": {
+      "quantityDays": {
+        "title": "1间 x 1晚",
+        "content": "¥229"
+      },
+      "total": {
+        "title": "在线付",
+        "content": "¥217",
+        "localPriceDesc": ""
+      }
+    },
+    "max_guests": 2,
+    "guest_policy": {
+      "guestCount": 2,
+      "childCount": 0,
+      "countHover": "",
+      "childTitle": "",
+      "childHover": [
+        "这间客房最多可容纳2位客人，适合您的团队入住"
+      ],
+      "childType": 0
+    },
+    "query": {
+      "checkIn": "20261203",
+      "checkOut": "20261204",
+      "adult": 2,
+      "childInfoItems": [],
+      "roomQuantity": 1
+    },
+    "meal": "无早餐",
+    "cancellation": "入住当天12:00前可免费取消",
+    "cancel_steps": [
+      {
+        "deadline": "2026-12-03T12:00:00+08:00",
+        "start": "2026-12-02T16:12:00+08:00",
+        "policy": "免费取消",
+        "description": "免费"
+      },
+      {
+        "deadline": "",
+        "start": "2026-12-03T12:00:00+08:00",
+        "policy": "不可取消",
+        "description": "不可取消"
+      }
+    ],
+    "payment": "在线付",
+    "bed": "1张1.5米双人床",
+    "area": "12–15平方米",
+    "window": "窗户位于走廊或过道",
+    "floor": "2-4层",
+    "tags": [
+      "优惠12",
+      "优惠12",
+      "早鸟优惠",
+      "窗户位于走廊或过道",
+      "最少提前1天预订",
+      "在线付·可先住后付",
+      "1分钟确认",
+      "预约发票",
+      "1张1.5米双人床",
+      "2人入住",
+      "无早餐",
+      "限时取消"
+    ],
+    "rate_labels": [
+      "早鸟优惠",
+      "优惠12"
+    ],
+    "rate_supplier": [
+      "提前预订专享价"
+    ],
+    "member_restricted": false,
+    "selection_rule": "每家酒店仅一个房型方案，优先无会员新客学生限制且无促销标签的普通可订报价，不拆分折扣变体"
+  },
+  {
+    "id": "136304380",
+    "name": "蔚朵酒店(深圳南山百旺地铁站店)",
+    "district": "南山区",
+    "address": "广东深圳南山区沙河西路5298号百旺研发大厦1栋602",
+    "hotel_id": "136304380",
+    "source_platform": "携程",
+    "source_url": "https://hotels.ctrip.com/hotels/detail/?cityId=30&hotelId=136304380&checkIn=2026-12-03&checkOut=2026-12-04&adult=2&children=0&crn=1&curr=CNY",
+    "captured_at": "2026-12-02T08:12:37.572Z",
+    "room_type": "Floral-花漾·蔚雅大床房（高级床垫+舒适深眠）",
+    "sale_room_id": "2305540571",
+    "physical_room_id": "611378337",
+    "price": 147,
+    "price_display": "¥147",
+    "price_info": {
+      "currency": "CNY",
+      "taxText": "",
+      "deletePrice": "¥180"
+    },
+    "total_price_info": {
+      "quantityDays": {
+        "title": "1间 x 1晚",
+        "content": "¥180"
+      },
+      "total": {
+        "title": "在线付",
+        "content": "¥147",
+        "localPriceDesc": ""
+      }
+    },
+    "max_guests": 2,
+    "guest_policy": {
+      "guestCount": 2,
+      "childCount": 0,
+      "countHover": "",
+      "childTitle": "",
+      "childHover": [
+        "这间客房最多可容纳2位客人，适合您的团队入住"
+      ],
+      "childType": 0
+    },
+    "query": {
+      "checkIn": "20261203",
+      "checkOut": "20261204",
+      "adult": 2,
+      "childInfoItems": [],
+      "roomQuantity": 1
+    },
+    "meal": "无早餐",
+    "cancellation": "入住当天23:59前可免费取消",
+    "cancel_steps": [
+      {
+        "deadline": "2026-12-04T00:00:00+08:00",
+        "start": "2026-12-02T16:12:00+08:00",
+        "policy": "免费取消",
+        "description": "免费"
+      },
+      {
+        "deadline": "",
+        "start": "2026-12-04T00:00:00+08:00",
+        "policy": "不可取消",
+        "description": "不可取消"
+      }
+    ],
+    "payment": "在线付",
+    "bed": "1张1.6米大床",
+    "area": "16平方米",
+    "window": "无窗",
+    "floor": "6层",
+    "tags": [
+      "2项优惠33",
+      "2项优惠33",
+      "新客体验钻石",
+      "无窗",
+      "在线付",
+      "立即确认",
+      "酒店开票",
+      "1张1.6米大床",
+      "2人入住",
+      "无早餐",
+      "限时取消"
+    ],
+    "rate_labels": [
+      "新客体验钻石",
+      "2项优惠33"
+    ],
+    "rate_supplier": [],
+    "member_restricted": true,
+    "selection_rule": "每家酒店仅一个房型方案，优先无会员新客学生限制且无促销标签的普通可订报价，不拆分折扣变体"
+  },
+  {
+    "id": "118990313",
+    "name": "深圳卓邦酒店(海上世界四海地铁站店)",
+    "district": "南山区",
+    "address": "广东深圳南山区招商街道华彩花园一楼",
+    "hotel_id": "118990313",
+    "source_platform": "携程",
+    "source_url": "https://hotels.ctrip.com/hotels/detail/?cityId=30&hotelId=118990313&checkIn=2026-12-03&checkOut=2026-12-04&adult=2&children=0&crn=1&curr=CNY",
+    "captured_at": "2026-12-02T08:12:39.720Z",
+    "room_type": "景致大床房（亲肤布草+静夜好眠+全屋客控）",
+    "sale_room_id": "1542484337",
+    "physical_room_id": "485056873",
+    "price": 213,
+    "price_display": "¥213",
+    "price_info": {
+      "currency": "CNY",
+      "taxText": "",
+      "deletePrice": "¥428"
+    },
+    "total_price_info": {
+      "quantityDays": {
+        "title": "1间 x 1晚",
+        "content": "¥428"
+      },
+      "total": {
+        "title": "在线付",
+        "content": "¥213",
+        "localPriceDesc": ""
+      }
+    },
+    "max_guests": 2,
+    "guest_policy": {
+      "guestCount": 2,
+      "childCount": 0,
+      "countHover": "",
+      "childTitle": "",
+      "childHover": [
+        "这间客房最多可容纳2位客人，适合您的团队入住"
+      ],
+      "childType": 0
+    },
+    "query": {
+      "checkIn": "20261203",
+      "checkOut": "20261204",
+      "adult": 2,
+      "childInfoItems": [],
+      "roomQuantity": 1
+    },
+    "meal": "无早餐",
+    "cancellation": "入住当天18:00前可免费取消",
+    "cancel_steps": [
+      {
+        "deadline": "2026-12-03T18:00:00+08:00",
+        "start": "2026-12-02T16:12:00+08:00",
+        "policy": "免费取消",
+        "description": "免费"
+      },
+      {
+        "deadline": "2026-12-03T21:00:00+08:00",
+        "start": "2026-12-03T18:00:00+08:00",
+        "policy": "取消收取¥63.9",
+        "description": "¥63.9"
+      },
+      {
+        "deadline": "",
+        "start": "2026-12-03T21:00:00+08:00",
+        "policy": "不可取消",
+        "description": "不可取消"
+      }
+    ],
+    "payment": "在线付",
+    "bed": "1张1.8米大床",
+    "area": "15–20平方米",
+    "window": "部分有窗且位于走廊或过道",
+    "floor": "2层",
+    "tags": [
+      "3项优惠215",
+      "3项优惠215",
+      "新客体验钻石",
+      "门店首单",
+      "本酒店好评No.1",
+      "部分有窗且位于走廊或过道",
+      "5.0折",
+      "在线付",
+      "立即确认",
+      "酒店开票",
+      "1张1.8米大床",
+      "2人入住",
+      "无早餐",
+      "限时取消"
+    ],
+    "rate_labels": [
+      "新客体验钻石",
+      "门店首单",
+      "3项优惠215"
+    ],
+    "rate_supplier": [],
+    "member_restricted": true,
+    "selection_rule": "每家酒店仅一个房型方案，优先无会员新客学生限制且无促销标签的普通可订报价，不拆分折扣变体"
+  },
+  {
+    "id": "1229496",
+    "name": "如家酒店(深圳东门黄贝岭地铁站凤凰路店)",
+    "district": "罗湖区",
+    "address": "广东深圳罗湖区黄贝岭华丽西路华丽花园1041号",
+    "hotel_id": "1229496",
+    "source_platform": "携程",
+    "source_url": "https://hotels.ctrip.com/hotels/detail/?cityId=30&hotelId=1229496&checkIn=2026-12-03&checkOut=2026-12-04&adult=2&children=0&crn=1&curr=CNY",
+    "captured_at": "2026-12-02T08:13:34.173Z",
+    "room_type": "商务大床房A（无窗+舒适大床+静享空间）",
+    "sale_room_id": "476002",
+    "physical_room_id": "3036766",
+    "price": 234,
+    "price_display": "¥234",
+    "price_info": {
+      "currency": "CNY",
+      "taxText": "",
+      "deletePrice": ""
+    },
+    "total_price_info": {
+      "quantityDays": {
+        "title": "1间 x 1晚",
+        "content": "¥234"
+      },
+      "total": {
+        "title": "到店付",
+        "content": "¥234",
+        "localPriceDesc": ""
+      }
+    },
+    "max_guests": 2,
+    "guest_policy": {
+      "guestCount": 2,
+      "childCount": 0,
+      "countHover": "",
+      "childTitle": "",
+      "childHover": [
+        "这间客房最多可容纳2位客人，适合您的团队入住"
+      ],
+      "childType": 0
+    },
+    "query": {
+      "checkIn": "20261203",
+      "checkOut": "20261204",
+      "adult": 2,
+      "childInfoItems": [],
+      "roomQuantity": 1
+    },
+    "meal": "无早餐",
+    "cancellation": "入住当天18:00前可免费取消",
+    "cancel_steps": [
+      {
+        "deadline": "2026-12-03T18:00:00+08:00",
+        "start": "2026-12-02T16:13:00+08:00",
+        "policy": "免费取消",
+        "description": "免费"
+      },
+      {
+        "deadline": "",
+        "start": "2026-12-03T18:00:00+08:00",
+        "policy": "不可取消",
+        "description": "不可取消"
+      }
+    ],
+    "payment": "到店付",
+    "bed": "1张1.8米大床",
+    "area": "18平方米",
+    "window": "无窗",
+    "floor": "2-3层",
+    "tags": [
+      "无窗",
+      "仅剩5间",
+      "到店付(需担保)",
+      "1分钟确认",
+      "预约发票",
+      "担保",
+      "1张1.8米大床",
+      "2人入住",
+      "无早餐",
+      "限时取消"
+    ],
+    "rate_labels": [],
+    "rate_supplier": [],
+    "member_restricted": false,
+    "selection_rule": "每家酒店仅一个房型方案，优先无会员新客学生限制且无促销标签的普通可订报价，不拆分折扣变体"
+  },
+  {
+    "id": "128230879",
+    "name": "嗒米酒店TAMIHOTEL(东门老街黄贝岭地铁站店)",
+    "district": "罗湖区",
+    "address": "广东深圳罗湖区凤翔街36-1号",
+    "hotel_id": "128230879",
+    "source_platform": "携程",
+    "source_url": "https://hotels.ctrip.com/hotels/detail/?cityId=30&hotelId=128230879&checkIn=2026-12-03&checkOut=2026-12-04&adult=2&children=0&crn=1&curr=CNY",
+    "captured_at": "2026-12-02T08:13:35.963Z",
+    "room_type": "Lucky｜有米大床房【腾讯VIP●智能客控●恒温水壶】",
+    "sale_room_id": "1657306421",
+    "physical_room_id": "523498212",
+    "price": 198,
+    "price_display": "¥198",
+    "price_info": {
+      "currency": "CNY",
+      "taxText": "",
+      "deletePrice": "¥233"
+    },
+    "total_price_info": {
+      "quantityDays": {
+        "title": "1间 x 1晚",
+        "content": "¥233"
+      },
+      "total": {
+        "title": "在线付",
+        "content": "¥198",
+        "localPriceDesc": ""
+      }
+    },
+    "max_guests": 2,
+    "guest_policy": {
+      "guestCount": 2,
+      "childCount": 0,
+      "countHover": "",
+      "childTitle": "",
+      "childHover": [
+        "这间客房最多可容纳2位客人，适合您的团队入住"
+      ],
+      "childType": 0
+    },
+    "query": {
+      "checkIn": "20261203",
+      "checkOut": "20261204",
+      "adult": 2,
+      "childInfoItems": [],
+      "roomQuantity": 1
+    },
+    "meal": "无早餐",
+    "cancellation": "入住当天18:00前可免费取消",
+    "cancel_steps": [
+      {
+        "deadline": "2026-12-03T18:00:00+08:00",
+        "start": "2026-12-02T16:13:00+08:00",
+        "policy": "免费取消",
+        "description": "免费"
+      },
+      {
+        "deadline": "2026-12-03T21:00:00+08:00",
+        "start": "2026-12-03T18:00:00+08:00",
+        "policy": "取消收取¥59.4",
+        "description": "¥59.4"
+      },
+      {
+        "deadline": "",
+        "start": "2026-12-03T21:00:00+08:00",
+        "policy": "不可取消",
+        "description": "不可取消"
+      }
+    ],
+    "payment": "在线付",
+    "bed": "1张1.8米大床",
+    "area": "14–16平方米",
+    "window": "有窗",
+    "floor": "2层",
+    "tags": [
+      "优惠35",
+      "优惠35",
+      "新客体验钻石",
+      "在线付",
+      "立即确认",
+      "酒店开票",
+      "1张1.8米大床",
+      "2人入住",
+      "无早餐",
+      "限时取消"
+    ],
+    "rate_labels": [
+      "新客体验钻石",
+      "优惠35"
+    ],
+    "rate_supplier": [],
+    "member_restricted": true,
+    "selection_rule": "每家酒店仅一个房型方案，优先无会员新客学生限制且无促销标签的普通可订报价，不拆分折扣变体"
+  },
+  {
+    "id": "126246003",
+    "name": "欢橙酒店(深圳东门老街万象城罗湖店)",
+    "district": "罗湖区",
+    "address": "广东深圳罗湖区桂园街道红村社区宝安南路2107号骏庭名园103E",
+    "hotel_id": "126246003",
+    "source_platform": "携程",
+    "source_url": "https://hotels.ctrip.com/hotels/detail/?cityId=30&hotelId=126246003&checkIn=2026-12-03&checkOut=2026-12-04&adult=2&children=0&crn=1&curr=CNY",
+    "captured_at": "2026-12-02T08:13:37.918Z",
+    "room_type": "豪华大床房（独立光纤+智能小度）",
+    "sale_room_id": "1629719390",
+    "physical_room_id": "515945253",
+    "price": 279,
+    "price_display": "¥279",
+    "price_info": {
+      "currency": "CNY",
+      "taxText": "",
+      "deletePrice": "¥418"
+    },
+    "total_price_info": {
+      "quantityDays": {
+        "title": "1间 x 1晚",
+        "content": "¥418"
+      },
+      "total": {
+        "title": "在线付",
+        "content": "¥279",
+        "localPriceDesc": ""
+      }
+    },
+    "max_guests": 2,
+    "guest_policy": {
+      "guestCount": 2,
+      "childCount": 0,
+      "countHover": "",
+      "childTitle": "",
+      "childHover": [
+        "这间客房最多可容纳2位客人，适合您的团队入住"
+      ],
+      "childType": 0
+    },
+    "query": {
+      "checkIn": "20261203",
+      "checkOut": "20261204",
+      "adult": 2,
+      "childInfoItems": [],
+      "roomQuantity": 1
+    },
+    "meal": "无早餐",
+    "cancellation": "入住当天18:00前可免费取消",
+    "cancel_steps": [
+      {
+        "deadline": "2026-12-03T18:00:00+08:00",
+        "start": "2026-12-02T16:13:00+08:00",
+        "policy": "免费取消",
+        "description": "免费"
+      },
+      {
+        "deadline": "2026-12-03T21:00:00+08:00",
+        "start": "2026-12-03T18:00:00+08:00",
+        "policy": "取消收取¥83.7",
+        "description": "¥83.7"
+      },
+      {
+        "deadline": "",
+        "start": "2026-12-03T21:00:00+08:00",
+        "policy": "不可取消",
+        "description": "不可取消"
+      }
+    ],
+    "payment": "在线付",
+    "bed": "1张1.8米大床",
+    "area": "20–25平方米",
+    "window": "落地窗",
+    "floor": "3层",
+    "tags": [
+      "3项优惠139",
+      "3项优惠139",
+      "新客体验钻石",
+      "门店首单",
+      "6.7折",
+      "礼",
+      "在线付·可先住后付",
+      "立即确认",
+      "酒店开票",
+      "1张1.8米大床",
+      "2人入住",
+      "无早餐",
+      "限时取消"
+    ],
+    "rate_labels": [
+      "新客体验钻石",
+      "门店首单",
+      "3项优惠139"
+    ],
+    "rate_supplier": [],
+    "member_restricted": true,
+    "selection_rule": "每家酒店仅一个房型方案，优先无会员新客学生限制且无促销标签的普通可订报价，不拆分折扣变体"
+  },
+  {
+    "id": "119447037",
+    "name": "康铂酒店(深圳宝安流塘地铁站店)",
+    "district": "宝安区",
+    "address": "广东深圳宝安区西乡街道建安二路63号",
+    "hotel_id": "119447037",
+    "source_platform": "携程",
+    "source_url": "https://hotels.ctrip.com/hotels/detail/?cityId=30&hotelId=119447037&checkIn=2026-12-03&checkOut=2026-12-04&adult=2&children=0&crn=1&curr=CNY",
+    "captured_at": "2026-12-02T08:13:39.820Z",
+    "room_type": "安静舒适|休闲大床房【干湿分离+现代简约】",
+    "sale_room_id": "2297006490",
+    "physical_room_id": "485672703",
+    "price": 209,
+    "price_display": "¥209",
+    "price_info": {
+      "currency": "CNY",
+      "taxText": "",
+      "deletePrice": "¥220"
+    },
+    "total_price_info": {
+      "quantityDays": {
+        "title": "1间 x 1晚",
+        "content": "¥220"
+      },
+      "total": {
+        "title": "在线付",
+        "content": "¥209",
+        "localPriceDesc": ""
+      }
+    },
+    "max_guests": 2,
+    "guest_policy": {
+      "guestCount": 2,
+      "childCount": 0,
+      "countHover": "",
+      "childTitle": "",
+      "childHover": [
+        "这间客房最多可容纳2位客人，适合您的团队入住"
+      ],
+      "childType": 0
+    },
+    "query": {
+      "checkIn": "20261203",
+      "checkOut": "20261204",
+      "adult": 2,
+      "childInfoItems": [],
+      "roomQuantity": 1
+    },
+    "meal": "无早餐",
+    "cancellation": "入住当天12:00前可免费取消",
+    "cancel_steps": [
+      {
+        "deadline": "2026-12-03T12:00:00+08:00",
+        "start": "2026-12-02T16:13:00+08:00",
+        "policy": "免费取消",
+        "description": "免费"
+      },
+      {
+        "deadline": "",
+        "start": "2026-12-03T12:00:00+08:00",
+        "policy": "不可取消",
+        "description": "不可取消"
+      }
+    ],
+    "payment": "在线付",
+    "bed": "1张1.8米大床",
+    "area": "22–26平方米",
+    "window": "有窗",
+    "floor": "3-7层",
+    "tags": [
+      "优惠11",
+      "优惠11",
+      "早鸟优惠",
+      "本酒店好评No.1",
+      "最少提前1天预订",
+      "仅剩2间",
+      "在线付",
+      "1分钟确认",
+      "酒店开票",
+      "1张1.8米大床",
+      "2人入住",
+      "无早餐",
+      "限时取消"
+    ],
+    "rate_labels": [
+      "早鸟优惠",
+      "优惠11"
+    ],
+    "rate_supplier": [
+      "提前预订专享价"
+    ],
+    "member_restricted": false,
+    "selection_rule": "每家酒店仅一个房型方案，优先无会员新客学生限制且无促销标签的普通可订报价，不拆分折扣变体"
+  },
+  {
+    "id": "432901",
+    "name": "潮悦酒店(西乡地铁站店)",
+    "district": "宝安区",
+    "address": "广东深圳宝安区西乡大道298-7号 (富通城二期公交站旁)",
+    "hotel_id": "432901",
+    "source_platform": "携程",
+    "source_url": "https://hotels.ctrip.com/hotels/detail/?cityId=30&hotelId=432901&checkIn=2026-12-03&checkOut=2026-12-04&adult=2&children=0&crn=1&curr=CNY",
+    "captured_at": "2026-12-02T08:13:41.930Z",
+    "room_type": "商务大床房【静廊谧境+亲肤床品+助眠床垫】",
+    "sale_room_id": "2258371934",
+    "physical_room_id": "713562",
+    "price": 115,
+    "price_display": "¥115",
+    "price_info": {
+      "currency": "CNY",
+      "taxText": "",
+      "deletePrice": "¥215"
+    },
+    "total_price_info": {
+      "quantityDays": {
+        "title": "1间 x 1晚",
+        "content": "¥215"
+      },
+      "total": {
+        "title": "在线付",
+        "content": "¥115",
+        "localPriceDesc": ""
+      }
+    },
+    "max_guests": 2,
+    "guest_policy": {
+      "guestCount": 2,
+      "childCount": 0,
+      "countHover": "",
+      "childTitle": "",
+      "childHover": [
+        "这间客房最多可容纳2位客人，适合您的团队入住"
+      ],
+      "childType": 0
+    },
+    "query": {
+      "checkIn": "20261203",
+      "checkOut": "20261204",
+      "adult": 2,
+      "childInfoItems": [],
+      "roomQuantity": 1
+    },
+    "meal": "无早餐",
+    "cancellation": "入住当天23:59前可免费取消",
+    "cancel_steps": [
+      {
+        "deadline": "2026-12-04T00:00:00+08:00",
+        "start": "2026-12-02T16:13:00+08:00",
+        "policy": "免费取消",
+        "description": "免费"
+      },
+      {
+        "deadline": "",
+        "start": "2026-12-04T00:00:00+08:00",
+        "policy": "不可取消",
+        "description": "不可取消"
+      }
+    ],
+    "payment": "在线付",
+    "bed": "1张1.8米大床",
+    "area": "18平方米",
+    "window": "窗户位于走廊或过道",
+    "floor": "2-3层",
+    "tags": [
+      "3项优惠100",
+      "3项优惠100",
+      "新客体验钻石",
+      "窗户位于走廊或过道",
+      "5.4折",
+      "在线付·可先住后付",
+      "立即确认",
+      "预约发票",
+      "1张1.8米大床",
+      "2人入住",
+      "无早餐",
+      "限时取消"
+    ],
+    "rate_labels": [
+      "新客体验钻石",
+      "3项优惠100"
+    ],
+    "rate_supplier": [],
+    "member_restricted": true,
+    "selection_rule": "每家酒店仅一个房型方案，优先无会员新客学生限制且无促销标签的普通可订报价，不拆分折扣变体"
+  },
+  {
+    "id": "127791910",
+    "name": "城市豪泰酒店(宝安大仟里购物中心西乡地铁站店)",
+    "district": "宝安区",
+    "address": "广东深圳宝安区西乡大道782号万骏汇商务公寓1栋",
+    "hotel_id": "127791910",
+    "source_platform": "携程",
+    "source_url": "https://hotels.ctrip.com/hotels/detail/?cityId=30&hotelId=127791910&checkIn=2026-12-03&checkOut=2026-12-04&adult=2&children=0&crn=1&curr=CNY",
+    "captured_at": "2026-12-02T08:13:43.734Z",
+    "room_type": "好眠巨幕影音大床房（200寸高清巨幕+腾讯VIP）",
+    "sale_room_id": "1648792859",
+    "physical_room_id": "521205864",
+    "price": 158,
+    "price_display": "¥158",
+    "price_info": {
+      "currency": "CNY",
+      "taxText": "",
+      "deletePrice": "¥191"
+    },
+    "total_price_info": {
+      "quantityDays": {
+        "title": "1间 x 1晚",
+        "content": "¥191"
+      },
+      "total": {
+        "title": "在线付",
+        "content": "¥158",
+        "localPriceDesc": ""
+      }
+    },
+    "max_guests": 2,
+    "guest_policy": {
+      "guestCount": 2,
+      "childCount": 0,
+      "countHover": "",
+      "childTitle": "",
+      "childHover": [
+        "这间客房最多可容纳2位客人，适合您的团队入住"
+      ],
+      "childType": 0
+    },
+    "query": {
+      "checkIn": "20261203",
+      "checkOut": "20261204",
+      "adult": 2,
+      "childInfoItems": [],
+      "roomQuantity": 1
+    },
+    "meal": "无早餐",
+    "cancellation": "入住当天18:00前可免费取消",
+    "cancel_steps": [
+      {
+        "deadline": "2026-12-03T18:00:00+08:00",
+        "start": "2026-12-02T16:13:00+08:00",
+        "policy": "免费取消",
+        "description": "免费"
+      },
+      {
+        "deadline": "2026-12-03T21:00:00+08:00",
+        "start": "2026-12-03T18:00:00+08:00",
+        "policy": "取消收取¥47.4",
+        "description": "¥47.4"
+      },
+      {
+        "deadline": "",
+        "start": "2026-12-03T21:00:00+08:00",
+        "policy": "不可取消",
+        "description": "不可取消"
+      }
+    ],
+    "payment": "在线付",
+    "bed": "1张1.81米特大床",
+    "area": "28–30平方米",
+    "window": "无窗",
+    "floor": "3层",
+    "tags": [
+      "3项优惠33",
+      "3项优惠33",
+      "新客体验钻石",
+      "门店首单",
+      "无窗",
+      "在线付",
+      "立即确认",
+      "酒店开票",
+      "1张1.81米特大床",
+      "2人入住",
+      "无早餐",
+      "限时取消"
+    ],
+    "rate_labels": [
+      "新客体验钻石",
+      "门店首单",
+      "3项优惠33"
+    ],
+    "rate_supplier": [],
+    "member_restricted": true,
+    "selection_rule": "每家酒店仅一个房型方案，优先无会员新客学生限制且无促销标签的普通可订报价，不拆分折扣变体"
+  },
+  {
+    "id": "1596485",
+    "name": "7天酒店(深圳壹城中心龙华地铁站店)",
+    "district": "龙华区",
+    "address": "广东深圳龙华区龙华街道工业西路32号",
+    "hotel_id": "1596485",
+    "source_platform": "携程",
+    "source_url": "https://hotels.ctrip.com/hotels/detail/?cityId=30&hotelId=1596485&checkIn=2026-12-03&checkOut=2026-12-04&adult=2&children=0&crn=1&curr=CNY",
+    "captured_at": "2026-12-02T08:14:29.374Z",
+    "room_type": "标准大床房|品质床品+舒适睡眠+干湿分离",
+    "sale_room_id": "2296620323",
+    "physical_room_id": "4324999",
+    "price": 133,
+    "price_display": "¥133",
+    "price_info": {
+      "currency": "CNY",
+      "taxText": "",
+      "deletePrice": "¥146"
+    },
+    "total_price_info": {
+      "quantityDays": {
+        "title": "1间 x 1晚",
+        "content": "¥146"
+      },
+      "total": {
+        "title": "在线付",
+        "content": "¥133",
+        "localPriceDesc": ""
+      }
+    },
+    "max_guests": 2,
+    "guest_policy": {
+      "guestCount": 2,
+      "childCount": 0,
+      "countHover": "",
+      "childTitle": "",
+      "childHover": [
+        "这间客房最多可容纳2位客人，适合您的团队入住"
+      ],
+      "childType": 0
+    },
+    "query": {
+      "checkIn": "20261203",
+      "checkOut": "20261204",
+      "adult": 2,
+      "childInfoItems": [],
+      "roomQuantity": 1
+    },
+    "meal": "无早餐",
+    "cancellation": "入住当天12:00前可免费取消",
+    "cancel_steps": [
+      {
+        "deadline": "2026-12-03T12:00:00+08:00",
+        "start": "2026-12-02T16:14:00+08:00",
+        "policy": "免费取消",
+        "description": "免费"
+      },
+      {
+        "deadline": "",
+        "start": "2026-12-03T12:00:00+08:00",
+        "policy": "不可取消",
+        "description": "不可取消"
+      }
+    ],
+    "payment": "在线付",
+    "bed": "1张1.8米大床",
+    "area": "16–18平方米",
+    "window": "有窗",
+    "floor": "8-11层",
+    "tags": [
+      "2项优惠13",
+      "2项优惠13",
+      "早鸟优惠",
+      "本酒店好评No.1",
+      "最少提前1天预订",
+      "在线付·可先住后付",
+      "1分钟确认",
+      "预约发票",
+      "1张1.8米大床",
+      "2人入住",
+      "无早餐",
+      "限时取消"
+    ],
+    "rate_labels": [
+      "早鸟优惠",
+      "2项优惠13"
+    ],
+    "rate_supplier": [
+      "提前预订专享价"
+    ],
+    "member_restricted": false,
+    "selection_rule": "每家酒店仅一个房型方案，优先无会员新客学生限制且无促销标签的普通可订报价，不拆分折扣变体"
+  },
+  {
+    "id": "121741050",
+    "name": "瑞澜•庭院|AESTHETIC•DESIGNER城景府邸(深圳龙华茜坑地铁站店)",
+    "district": "龙华区",
+    "address": "广东深圳龙华区观澜大道123号澜汇云轩一楼",
+    "hotel_id": "121741050",
+    "source_platform": "携程",
+    "source_url": "https://hotels.ctrip.com/hotels/detail/?cityId=30&hotelId=121741050&checkIn=2026-12-03&checkOut=2026-12-04&adult=2&children=0&crn=1&curr=CNY",
+    "captured_at": "2026-12-02T08:14:33.027Z",
+    "room_type": "Dream Chaser·云端大床房|璀璨夜景|超清投屏|带沙发",
+    "sale_room_id": "1560526513",
+    "physical_room_id": "494041422",
+    "price": 170,
+    "price_display": "¥170",
+    "price_info": {
+      "currency": "CNY",
+      "taxText": "",
+      "deletePrice": "¥235"
+    },
+    "total_price_info": {
+      "quantityDays": {
+        "title": "1间 x 1晚",
+        "content": "¥235"
+      },
+      "total": {
+        "title": "在线付",
+        "content": "¥170",
+        "localPriceDesc": ""
+      }
+    },
+    "max_guests": 2,
+    "guest_policy": {
+      "guestCount": 2,
+      "childCount": 0,
+      "countHover": "",
+      "childTitle": "",
+      "childHover": [
+        "这间客房最多可容纳2位客人，适合您的团队入住"
+      ],
+      "childType": 0
+    },
+    "query": {
+      "checkIn": "20261203",
+      "checkOut": "20261204",
+      "adult": 2,
+      "childInfoItems": [],
+      "roomQuantity": 1
+    },
+    "meal": "无早餐",
+    "cancellation": "订单确认后30分钟内免费取消",
+    "cancel_steps": [
+      {
+        "deadline": "",
+        "start": "",
+        "policy": "免费取消",
+        "description": ""
+      },
+      {
+        "deadline": "",
+        "start": "",
+        "policy": "¥17",
+        "description": ""
+      },
+      {
+        "deadline": "",
+        "start": "",
+        "policy": "不可取消",
+        "description": ""
+      }
+    ],
+    "payment": "在线付",
+    "bed": "1张1.5米双人床",
+    "area": "25–30平方米",
+    "window": "有窗",
+    "floor": "",
+    "tags": [
+      "3项优惠65",
+      "3项优惠65",
+      "新客体验钻石",
+      "十亿豪补",
+      "限时抢购",
+      "仅剩3间",
+      "在线付",
+      "立即确认",
+      "酒店开票",
+      "1张1.5米双人床",
+      "2人入住",
+      "无早餐",
+      "30分钟内免费取消",
+      "含门票"
+    ],
+    "rate_labels": [
+      "新客体验钻石",
+      "十亿豪补",
+      "3项优惠65"
+    ],
+    "rate_supplier": [],
+    "member_restricted": true,
+    "selection_rule": "每家酒店仅一个房型方案，优先无会员新客学生限制且无促销标签的普通可订报价，不拆分折扣变体"
+  },
+  {
+    "id": "133072073",
+    "name": "壹方公寓(龙华壹城中心店)",
+    "district": "龙华区",
+    "address": "广东深圳龙华区东环一路集瑞二区小区236号",
+    "hotel_id": "133072073",
+    "source_platform": "携程",
+    "source_url": "https://hotels.ctrip.com/hotels/detail/?cityId=30&hotelId=133072073&checkIn=2026-12-03&checkOut=2026-12-04&adult=2&children=0&crn=1&curr=CNY",
+    "captured_at": "2026-12-02T08:14:37.317Z",
+    "room_type": "轻奢大床房（洗衣机+全屋智能）",
+    "sale_room_id": "1776372860",
+    "physical_room_id": "550398338",
+    "price": 116,
+    "price_display": "¥116",
+    "price_info": {
+      "currency": "CNY",
+      "taxText": "",
+      "deletePrice": "¥181"
+    },
+    "total_price_info": {
+      "quantityDays": {
+        "title": "1间 x 1晚",
+        "content": "¥181"
+      },
+      "total": {
+        "title": "在线付",
+        "content": "¥116",
+        "localPriceDesc": ""
+      }
+    },
+    "max_guests": 2,
+    "guest_policy": {
+      "guestCount": 2,
+      "childCount": 0,
+      "countHover": "",
+      "childTitle": "",
+      "childHover": [
+        "这间客房最多可容纳2位客人，适合您的团队入住"
+      ],
+      "childType": 0
+    },
+    "query": {
+      "checkIn": "20261203",
+      "checkOut": "20261204",
+      "adult": 2,
+      "childInfoItems": [],
+      "roomQuantity": 1
+    },
+    "meal": "无早餐",
+    "cancellation": "入住当天18:00前可免费取消",
+    "cancel_steps": [
+      {
+        "deadline": "2026-12-03T18:00:00+08:00",
+        "start": "2026-12-02T16:14:00+08:00",
+        "policy": "免费取消",
+        "description": "免费"
+      },
+      {
+        "deadline": "2026-12-03T21:00:00+08:00",
+        "start": "2026-12-03T18:00:00+08:00",
+        "policy": "取消收取¥34.8",
+        "description": "¥34.8"
+      },
+      {
+        "deadline": "",
+        "start": "2026-12-03T21:00:00+08:00",
+        "policy": "不可取消",
+        "description": "不可取消"
+      }
+    ],
+    "payment": "在线付",
+    "bed": "1张1.51米大床",
+    "area": "20–25平方米",
+    "window": "有窗",
+    "floor": "2-6层",
+    "tags": [
+      "3项优惠65",
+      "3项优惠65",
+      "新客体验钻石",
+      "6.5折",
+      "在线付",
+      "需等待确认(12小时)",
+      "酒店开票",
+      "1张1.51米大床",
+      "2人入住",
+      "无早餐",
+      "限时取消"
+    ],
+    "rate_labels": [
+      "新客体验钻石",
+      "3项优惠65"
+    ],
+    "rate_supplier": [],
+    "member_restricted": true,
+    "selection_rule": "每家酒店仅一个房型方案，优先无会员新客学生限制且无促销标签的普通可订报价，不拆分折扣变体"
+  },
+  {
+    "id": "132251822",
+    "name": "丽斯未来酒店(深圳龙城广场地铁站店)",
+    "district": "龙岗区",
+    "address": "广东深圳龙岗区龙岗街道南联社区龙城大道66号8楼",
+    "hotel_id": "132251822",
+    "source_platform": "携程",
+    "source_url": "https://hotels.ctrip.com/hotels/detail/?cityId=30&hotelId=132251822&checkIn=2026-12-03&checkOut=2026-12-04&adult=2&children=0&crn=1&curr=CNY",
+    "captured_at": "2026-12-02T08:14:39.127Z",
+    "room_type": "积木|舒适大床房|会员观影+智能客控+顾家床垫",
+    "sale_room_id": "1742730092",
+    "physical_room_id": "544985123",
+    "price": 171,
+    "price_display": "¥171",
+    "price_info": {
+      "currency": "CNY",
+      "taxText": "",
+      "deletePrice": "¥264"
+    },
+    "total_price_info": {
+      "quantityDays": {
+        "title": "1间 x 1晚",
+        "content": "¥264"
+      },
+      "total": {
+        "title": "在线付",
+        "content": "¥171",
+        "localPriceDesc": ""
+      }
+    },
+    "max_guests": 2,
+    "guest_policy": {
+      "guestCount": 2,
+      "childCount": 0,
+      "countHover": "",
+      "childTitle": "",
+      "childHover": [
+        "这间客房最多可容纳2位客人，适合您的团队入住"
+      ],
+      "childType": 0
+    },
+    "query": {
+      "checkIn": "20261203",
+      "checkOut": "20261204",
+      "adult": 2,
+      "childInfoItems": [],
+      "roomQuantity": 1
+    },
+    "meal": "无早餐",
+    "cancellation": "入住当天20:00前可免费取消",
+    "cancel_steps": [
+      {
+        "deadline": "2026-12-03T20:00:00+08:00",
+        "start": "2026-12-02T16:14:00+08:00",
+        "policy": "免费取消",
+        "description": "免费"
+      },
+      {
+        "deadline": "2026-12-03T21:00:00+08:00",
+        "start": "2026-12-03T20:00:00+08:00",
+        "policy": "取消收取¥34.2",
+        "description": "¥34.2"
+      },
+      {
+        "deadline": "",
+        "start": "2026-12-03T21:00:00+08:00",
+        "policy": "不可取消",
+        "description": "不可取消"
+      }
+    ],
+    "payment": "在线付",
+    "bed": "1张1.8米大床",
+    "area": "35平方米",
+    "window": "有窗",
+    "floor": "8-10层",
+    "tags": [
+      "3项优惠93",
+      "3项优惠93",
+      "新客体验钻石",
+      "6.5折",
+      "礼",
+      "在线付",
+      "1分钟确认",
+      "携程开票（赫程旅行社或其分公司）",
+      "1张1.8米大床",
+      "2人入住",
+      "无早餐",
+      "限时取消"
+    ],
+    "rate_labels": [
+      "新客体验钻石",
+      "3项优惠93"
+    ],
+    "rate_supplier": [],
+    "member_restricted": true,
+    "selection_rule": "每家酒店仅一个房型方案，优先无会员新客学生限制且无促销标签的普通可订报价，不拆分折扣变体"
+  },
+  {
+    "id": "131717957",
+    "name": "奥斯汀·AOSITING(深圳龙岗南联地铁站店)",
+    "district": "龙岗区",
+    "address": "广东深圳龙岗区龙岗街道南联社区龙岗大道6009号瑞合丰收大厦一楼",
+    "hotel_id": "131717957",
+    "source_platform": "携程",
+    "source_url": "https://hotels.ctrip.com/hotels/detail/?cityId=30&hotelId=131717957&checkIn=2026-12-03&checkOut=2026-12-04&adult=2&children=0&crn=1&curr=CNY",
+    "captured_at": "2026-12-02T08:14:41.221Z",
+    "room_type": "雅致大床房（舒睡床垫）",
+    "sale_room_id": "1728621655",
+    "physical_room_id": "542329786",
+    "price": 109,
+    "price_display": "¥109",
+    "price_info": {
+      "currency": "CNY",
+      "taxText": "",
+      "deletePrice": "¥131"
+    },
+    "total_price_info": {
+      "quantityDays": {
+        "title": "1间 x 1晚",
+        "content": "¥131"
+      },
+      "total": {
+        "title": "在线付",
+        "content": "¥109",
+        "localPriceDesc": ""
+      }
+    },
+    "max_guests": 2,
+    "guest_policy": {
+      "guestCount": 2,
+      "childCount": 0,
+      "countHover": "",
+      "childTitle": "",
+      "childHover": [
+        "这间客房最多可容纳2位客人，适合您的团队入住"
+      ],
+      "childType": 0
+    },
+    "query": {
+      "checkIn": "20261203",
+      "checkOut": "20261204",
+      "adult": 2,
+      "childInfoItems": [],
+      "roomQuantity": 1
+    },
+    "meal": "无早餐",
+    "cancellation": "12月02日 18:00前可免费取消",
+    "cancel_steps": [
+      {
+        "deadline": "2026-12-02T18:00:00+08:00",
+        "start": "2026-12-02T16:14:00+08:00",
+        "policy": "免费取消",
+        "description": "免费"
+      },
+      {
+        "deadline": "",
+        "start": "2026-12-02T18:00:00+08:00",
+        "policy": "不可取消",
+        "description": "不可取消"
+      }
+    ],
+    "payment": "在线付",
+    "bed": "1张1.8米大床",
+    "area": "26–32平方米",
+    "window": "封闭窗",
+    "floor": "7-8层",
+    "tags": [
+      "2项优惠22",
+      "2项优惠22",
+      "新客体验钻石",
+      "门店首单",
+      "封闭窗",
+      "礼",
+      "在线付·可先住后付",
+      "立即确认",
+      "酒店开票",
+      "1张1.8米大床",
+      "2人入住",
+      "无早餐",
+      "限时取消"
+    ],
+    "rate_labels": [
+      "新客体验钻石",
+      "门店首单",
+      "2项优惠22"
+    ],
+    "rate_supplier": [],
+    "member_restricted": true,
+    "selection_rule": "每家酒店仅一个房型方案，优先无会员新客学生限制且无促销标签的普通可订报价，不拆分折扣变体"
+  },
+  {
+    "id": "116859093",
+    "name": "希城酒店(深圳大运中心体育馆龙城公园地铁站店)",
+    "district": "龙岗区",
+    "address": "广东深圳龙岗区大运路佳兆业时代大厦高层区39楼3919",
+    "hotel_id": "116859093",
+    "source_platform": "携程",
+    "source_url": "https://hotels.ctrip.com/hotels/detail/?cityId=30&hotelId=116859093&checkIn=2026-12-03&checkOut=2026-12-04&adult=2&children=0&crn=1&curr=CNY",
+    "captured_at": "2026-12-02T08:14:42.933Z",
+    "room_type": "舒心影院大床房（高清投影投屏+独享洗衣机+冰箱）",
+    "sale_room_id": "1516786762",
+    "physical_room_id": "477132315",
+    "price": 126,
+    "price_display": "¥126",
+    "price_info": {
+      "currency": "CNY",
+      "taxText": "",
+      "deletePrice": "¥237"
+    },
+    "total_price_info": {
+      "quantityDays": {
+        "title": "1间 x 1晚",
+        "content": "¥237"
+      },
+      "total": {
+        "title": "在线付",
+        "content": "¥126",
+        "localPriceDesc": ""
+      }
+    },
+    "max_guests": 2,
+    "guest_policy": {
+      "guestCount": 2,
+      "childCount": 0,
+      "countHover": "",
+      "childTitle": "",
+      "childHover": [
+        "这间客房最多可容纳2位客人，适合您的团队入住"
+      ],
+      "childType": 0
+    },
+    "query": {
+      "checkIn": "20261203",
+      "checkOut": "20261204",
+      "adult": 2,
+      "childInfoItems": [],
+      "roomQuantity": 1
+    },
+    "meal": "无早餐",
+    "cancellation": "入住当天18:00前可免费取消",
+    "cancel_steps": [
+      {
+        "deadline": "2026-12-03T18:00:00+08:00",
+        "start": "2026-12-02T16:14:00+08:00",
+        "policy": "免费取消",
+        "description": "免费"
+      },
+      {
+        "deadline": "",
+        "start": "2026-12-03T18:00:00+08:00",
+        "policy": "不可取消",
+        "description": "不可取消"
+      }
+    ],
+    "payment": "在线付",
+    "bed": "1张1.51米大床",
+    "area": "46–48平方米",
+    "window": "有窗",
+    "floor": "3-39层",
+    "tags": [
+      "4项优惠111",
+      "4项优惠111",
+      "新客体验钻石",
+      "折扣券",
+      "本酒店好评No.1",
+      "5.4折",
+      "在线付·可先住后付",
+      "1分钟确认",
+      "酒店开票",
+      "1张1.51米大床",
+      "2人入住",
+      "无早餐",
+      "限时取消"
+    ],
+    "rate_labels": [
+      "新客体验钻石",
+      "折扣券",
+      "4项优惠111"
+    ],
+    "rate_supplier": [],
+    "member_restricted": true,
+    "selection_rule": "每家酒店仅一个房型方案，优先无会员新客学生限制且无促销标签的普通可订报价，不拆分折扣变体"
+  },
+  {
+    "id": "135321772",
+    "name": "希亚途酒店(深圳大梅沙海滨公园店)",
+    "district": "盐田区",
+    "address": "广东深圳盐田区梅沙街道滨海社区环梅路26号心海伽蓝蓝韵阁D栋2层",
+    "hotel_id": "135321772",
+    "source_platform": "携程",
+    "source_url": "https://hotels.ctrip.com/hotels/detail/?cityId=30&hotelId=135321772&checkIn=2026-12-03&checkOut=2026-12-04&adult=2&children=0&crn=1&curr=CNY",
+    "captured_at": "2026-12-02T08:15:25.748Z",
+    "room_type": "Hiatu雅致大床房",
+    "sale_room_id": "2246075365",
+    "physical_room_id": "579474165",
+    "price": 188,
+    "price_display": "¥188",
+    "price_info": {
+      "currency": "CNY",
+      "taxText": "",
+      "deletePrice": ""
+    },
+    "total_price_info": {
+      "quantityDays": {
+        "title": "1间 x 1晚",
+        "content": "¥188"
+      },
+      "total": {
+        "title": "在线付",
+        "content": "¥188",
+        "localPriceDesc": ""
+      }
+    },
+    "max_guests": 2,
+    "guest_policy": {
+      "guestCount": 2,
+      "childCount": 0,
+      "countHover": "",
+      "childTitle": "",
+      "childHover": [
+        "这间客房最多可容纳2位客人，适合您的团队入住"
+      ],
+      "childType": 0
+    },
+    "query": {
+      "checkIn": "20261203",
+      "checkOut": "20261204",
+      "adult": 2,
+      "childInfoItems": [],
+      "roomQuantity": 1
+    },
+    "meal": "无早餐",
+    "cancellation": "入住当天18:00前可免费取消",
+    "cancel_steps": [
+      {
+        "deadline": "2026-12-03T18:00:00+08:00",
+        "start": "2026-12-02T16:15:00+08:00",
+        "policy": "免费取消",
+        "description": "免费"
+      },
+      {
+        "deadline": "",
+        "start": "2026-12-03T18:00:00+08:00",
+        "policy": "不可取消",
+        "description": "不可取消"
+      }
+    ],
+    "payment": "在线付",
+    "bed": "1张1.51米大床",
+    "area": "18平方米",
+    "window": "无窗",
+    "floor": "2层",
+    "tags": [
+      "特惠一口价",
+      "无窗",
+      "礼",
+      "在线付",
+      "1分钟确认",
+      "酒店开票",
+      "1张1.51米大床",
+      "2人入住",
+      "无早餐",
+      "限时取消"
+    ],
+    "rate_labels": [
+      "特惠一口价"
+    ],
+    "rate_supplier": [],
+    "member_restricted": false,
+    "selection_rule": "每家酒店仅一个房型方案，优先无会员新客学生限制且无促销标签的普通可订报价，不拆分折扣变体"
+  },
+  {
+    "id": "29935884",
+    "name": "四季LOFT海景酒店公寓(深圳壹海城mall店)",
+    "district": "盐田区",
+    "address": "广东深圳盐田区海景二路万科壹海城V公馆6楼613办理入住",
+    "hotel_id": "29935884",
+    "source_platform": "携程",
+    "source_url": "https://hotels.ctrip.com/hotels/detail/?cityId=30&hotelId=29935884&checkIn=2026-12-03&checkOut=2026-12-04&adult=2&children=0&crn=1&curr=CNY",
+    "captured_at": "2026-12-02T08:15:28.913Z",
+    "room_type": "城景·轻奢LOFT大床房（全景落地窗+冰箱洗衣机+双卫）",
+    "sale_room_id": "1843015662",
+    "physical_room_id": "116632630",
+    "price": 205,
+    "price_display": "¥205",
+    "price_info": {
+      "currency": "CNY",
+      "taxText": "",
+      "deletePrice": ""
+    },
+    "total_price_info": {
+      "quantityDays": {
+        "title": "1间 x 1晚",
+        "content": "¥204.25"
+      },
+      "total": {
+        "title": "在线付",
+        "content": "¥204.25",
+        "localPriceDesc": ""
+      }
+    },
+    "max_guests": 2,
+    "guest_policy": {
+      "guestCount": 2,
+      "childCount": 0,
+      "countHover": "",
+      "childTitle": "",
+      "childHover": [
+        "这间客房最多可容纳2位客人，适合您的团队入住"
+      ],
+      "childType": 0
+    },
+    "query": {
+      "checkIn": "20261203",
+      "checkOut": "20261204",
+      "adult": 2,
+      "childInfoItems": [],
+      "roomQuantity": 1
+    },
+    "meal": "无早餐",
+    "cancellation": "30分钟内免费取消",
+    "cancel_steps": [
+      {
+        "deadline": "",
+        "start": "",
+        "policy": "免费取消",
+        "description": ""
+      },
+      {
+        "deadline": "",
+        "start": "",
+        "policy": "不可取消",
+        "description": ""
+      }
+    ],
+    "payment": "在线付",
+    "bed": "1张1.8米大床",
+    "area": "50平方米",
+    "window": "有窗",
+    "floor": "6-9层",
+    "tags": [
+      "特惠一口价",
+      "在线付·可先住后付",
+      "1分钟确认",
+      "预约发票",
+      "1张1.8米大床",
+      "2人入住",
+      "无早餐",
+      "30分钟内免费取消"
+    ],
+    "rate_labels": [
+      "特惠一口价"
+    ],
+    "rate_supplier": [],
+    "member_restricted": false,
+    "selection_rule": "每家酒店仅一个房型方案，优先无会员新客学生限制且无促销标签的普通可订报价，不拆分折扣变体"
+  },
+  {
+    "id": "134534590",
+    "name": "栖悦酒店式公寓(深圳中英街海山地铁站店)",
+    "district": "盐田区",
+    "address": "广东深圳盐田区东和路46-2号",
+    "hotel_id": "134534590",
+    "source_platform": "携程",
+    "source_url": "https://hotels.ctrip.com/hotels/detail/?cityId=30&hotelId=134534590&checkIn=2026-12-03&checkOut=2026-12-04&adult=2&children=0&crn=1&curr=CNY",
+    "captured_at": "2026-12-02T08:15:35.619Z",
+    "room_type": "影院大床房（巨幕影音+慕思床垫+全屋智能客控）",
+    "sale_room_id": "1846503178",
+    "physical_room_id": "570108399",
+    "price": 166,
+    "price_display": "¥166",
+    "price_info": {
+      "currency": "CNY",
+      "taxText": "",
+      "deletePrice": "¥328"
+    },
+    "total_price_info": {
+      "quantityDays": {
+        "title": "1间 x 1晚",
+        "content": "¥328"
+      },
+      "total": {
+        "title": "在线付",
+        "content": "¥166",
+        "localPriceDesc": ""
+      }
+    },
+    "max_guests": 2,
+    "guest_policy": {
+      "guestCount": 2,
+      "childCount": 0,
+      "countHover": "",
+      "childTitle": "",
+      "childHover": [
+        "这间客房最多可容纳2位客人，适合您的团队入住"
+      ],
+      "childType": 0
+    },
+    "query": {
+      "checkIn": "20261203",
+      "checkOut": "20261204",
+      "adult": 2,
+      "childInfoItems": [],
+      "roomQuantity": 1
+    },
+    "meal": "无早餐",
+    "cancellation": "入住当天18:00前可免费取消",
+    "cancel_steps": [
+      {
+        "deadline": "2026-12-03T18:00:00+08:00",
+        "start": "2026-12-02T16:15:00+08:00",
+        "policy": "免费取消",
+        "description": "免费"
+      },
+      {
+        "deadline": "",
+        "start": "2026-12-03T18:00:00+08:00",
+        "policy": "不可取消",
+        "description": "不可取消"
+      }
+    ],
+    "payment": "在线付",
+    "bed": "1张1.51米大床",
+    "area": "27–32平方米",
+    "window": "有窗",
+    "floor": "7-8层",
+    "tags": [
+      "3项优惠162",
+      "3项优惠162",
+      "新客体验钻石",
+      "门店首单",
+      "本酒店好评No.1",
+      "5.1折",
+      "在线付",
+      "1分钟确认",
+      "酒店开票",
+      "1张1.51米大床",
+      "2人入住",
+      "无早餐",
+      "限时取消"
+    ],
+    "rate_labels": [
+      "新客体验钻石",
+      "门店首单",
+      "3项优惠162"
+    ],
+    "rate_supplier": [],
+    "member_restricted": true,
+    "selection_rule": "每家酒店仅一个房型方案，优先无会员新客学生限制且无促销标签的普通可订报价，不拆分折扣变体"
+  },
+  {
+    "id": "82364139",
+    "name": "和颐至尚酒店(深圳大鹏新区葵涌生态公园店)",
+    "district": "大鹏新区",
+    "address": "广东深圳大鹏新区葵涌金业大道33号",
+    "hotel_id": "82364139",
+    "source_platform": "携程",
+    "source_url": "https://hotels.ctrip.com/hotels/detail/?cityId=30&hotelId=82364139&checkIn=2026-12-03&checkOut=2026-12-04&adult=2&children=0&crn=1&curr=CNY",
+    "captured_at": "2026-12-02T08:15:38.132Z",
+    "room_type": "商务大床房｜云端办公醉美沙鱼涌",
+    "sale_room_id": "1141831047",
+    "physical_room_id": "334749705",
+    "price": 322,
+    "price_display": "¥322",
+    "price_info": {
+      "currency": "CNY",
+      "taxText": "",
+      "deletePrice": ""
+    },
+    "total_price_info": {
+      "quantityDays": {
+        "title": "1间 x 1晚",
+        "content": "¥322"
+      },
+      "total": {
+        "title": "到店付",
+        "content": "¥322",
+        "localPriceDesc": ""
+      }
+    },
+    "max_guests": 2,
+    "guest_policy": {
+      "guestCount": 2,
+      "childCount": 0,
+      "countHover": "",
+      "childTitle": "",
+      "childHover": [
+        "这间客房最多可容纳2位客人，适合您的团队入住"
+      ],
+      "childType": 0
+    },
+    "query": {
+      "checkIn": "20261203",
+      "checkOut": "20261204",
+      "adult": 2,
+      "childInfoItems": [],
+      "roomQuantity": 1
+    },
+    "meal": "无早餐",
+    "cancellation": "入住当天18:00前可免费取消",
+    "cancel_steps": [
+      {
+        "deadline": "2026-12-03T18:00:00+08:00",
+        "start": "2026-12-02T16:15:00+08:00",
+        "policy": "免费取消",
+        "description": "免费"
+      },
+      {
+        "deadline": "",
+        "start": "2026-12-03T18:00:00+08:00",
+        "policy": "不可取消",
+        "description": "不可取消"
+      }
+    ],
+    "payment": "到店付",
+    "bed": "1张1.8米大床",
+    "area": "26平方米",
+    "window": "有窗",
+    "floor": "2-5层",
+    "tags": [
+      "到店付(需担保)",
+      "户外桌椅",
+      "烧烤炉/烧烤架",
+      "1分钟确认",
+      "预约发票",
+      "担保",
+      "1张1.8米大床",
+      "2人入住",
+      "无早餐",
+      "限时取消"
+    ],
+    "rate_labels": [],
+    "rate_supplier": [],
+    "member_restricted": false,
+    "selection_rule": "每家酒店仅一个房型方案，优先无会员新客学生限制且无促销标签的普通可订报价，不拆分折扣变体"
+  },
+  {
+    "id": "72292035",
+    "name": "南畔湾度假酒店(深圳南澳蓝宝石沙滩双拥码头店)",
+    "district": "大鹏新区",
+    "address": "广东深圳大鹏新区南澳企沙下路1-2号",
+    "hotel_id": "72292035",
+    "source_platform": "携程",
+    "source_url": "https://hotels.ctrip.com/hotels/detail/?cityId=30&hotelId=72292035&checkIn=2026-12-03&checkOut=2026-12-04&adult=2&children=0&crn=1&curr=CNY",
+    "captured_at": "2026-12-02T08:15:43.904Z",
+    "room_type": "180°一线全海景阳台大床房（全海景落地窗+阳台）",
+    "sale_room_id": "1842851782",
+    "physical_room_id": "308662006",
+    "price": 416,
+    "price_display": "¥416",
+    "price_info": {
+      "currency": "CNY",
+      "taxText": "",
+      "deletePrice": "¥543"
+    },
+    "total_price_info": {
+      "quantityDays": {
+        "title": "1间 x 1晚",
+        "content": "¥543"
+      },
+      "total": {
+        "title": "在线付",
+        "content": "¥416",
+        "localPriceDesc": ""
+      }
+    },
+    "max_guests": 2,
+    "guest_policy": {
+      "guestCount": 2,
+      "childCount": 0,
+      "countHover": "",
+      "childTitle": "",
+      "childHover": [
+        "这间客房最多可容纳2位客人，适合您的团队入住"
+      ],
+      "childType": 0
+    },
+    "query": {
+      "checkIn": "20261203",
+      "checkOut": "20261204",
+      "adult": 2,
+      "childInfoItems": [],
+      "roomQuantity": 1
+    },
+    "meal": "无早餐",
+    "cancellation": "入住当天18:00前可免费取消",
+    "cancel_steps": [
+      {
+        "deadline": "2026-12-03T18:00:00+08:00",
+        "start": "2026-12-02T16:15:00+08:00",
+        "policy": "免费取消",
+        "description": "免费"
+      },
+      {
+        "deadline": "",
+        "start": "2026-12-03T18:00:00+08:00",
+        "policy": "不可取消",
+        "description": "不可取消"
+      }
+    ],
+    "payment": "在线付",
+    "bed": "1张1.8米大床",
+    "area": "35平方米",
+    "window": "有窗",
+    "floor": "4层",
+    "tags": [
+      "3项优惠127",
+      "3项优惠127",
+      "新客体验钻石",
+      "门店首单",
+      "7.7折",
+      "礼",
+      "在线付",
+      "立即确认",
+      "酒店开票",
+      "1张1.8米大床",
+      "2人入住",
+      "无早餐",
+      "限时取消"
+    ],
+    "rate_labels": [
+      "新客体验钻石",
+      "门店首单",
+      "3项优惠127"
+    ],
+    "rate_supplier": [],
+    "member_restricted": true,
+    "selection_rule": "每家酒店仅一个房型方案，优先无会员新客学生限制且无促销标签的普通可订报价，不拆分折扣变体"
+  },
+  {
+    "id": "32425368",
+    "name": "看见海｜复古花园海景度假美宿(南澳湾店)",
+    "district": "大鹏新区",
+    "address": "广东深圳大鹏新区南澳街道富民路154号",
+    "hotel_id": "32425368",
+    "source_platform": "携程",
+    "source_url": "https://hotels.ctrip.com/hotels/detail/?cityId=30&hotelId=32425368&checkIn=2026-12-03&checkOut=2026-12-04&adult=2&children=0&crn=1&curr=CNY",
+    "captured_at": "2026-12-02T08:15:46.995Z",
+    "room_type": "栖林·榻榻米双床房｜全景落地窗+全身镜+一次性浴巾",
+    "sale_room_id": "1450075041",
+    "physical_room_id": "126479176",
+    "price": 177,
+    "price_display": "¥177",
+    "price_info": {
+      "currency": "CNY",
+      "taxText": "",
+      "deletePrice": "¥252"
+    },
+    "total_price_info": {
+      "quantityDays": {
+        "title": "1间 x 1晚",
+        "content": "¥252"
+      },
+      "total": {
+        "title": "在线付",
+        "content": "¥177",
+        "localPriceDesc": ""
+      }
+    },
+    "max_guests": 2,
+    "guest_policy": {
+      "guestCount": 2,
+      "childCount": 0,
+      "countHover": "",
+      "childTitle": "",
+      "childHover": [
+        "这间客房最多可容纳2位客人，适合您的团队入住"
+      ],
+      "childType": 0
+    },
+    "query": {
+      "checkIn": "20261203",
+      "checkOut": "20261204",
+      "adult": 2,
+      "childInfoItems": [],
+      "roomQuantity": 1
+    },
+    "meal": "2份早餐",
+    "cancellation": "30分钟内免费取消",
+    "cancel_steps": [
+      {
+        "deadline": "",
+        "start": "",
+        "policy": "免费取消",
+        "description": ""
+      },
+      {
+        "deadline": "",
+        "start": "",
+        "policy": "不可取消",
+        "description": ""
+      }
+    ],
+    "payment": "在线付",
+    "bed": "2张1.2米单人床",
+    "area": "30平方米",
+    "window": "封闭窗",
+    "floor": "2-4层",
+    "tags": [
+      "3项优惠75",
+      "3项优惠75",
+      "新客体验钻石",
+      "双早超值价",
+      "本酒店好评No.1",
+      "封闭窗",
+      "本店销量No.1",
+      "双早超值价",
+      "仅剩1间",
+      "在线付·可先住后付",
+      "1分钟确认",
+      "预约发票",
+      "2张1.2米单人床",
+      "2人入住",
+      "2份早餐",
+      "30分钟内免费取消",
+      "含晚餐"
+    ],
+    "rate_labels": [
+      "新客体验钻石",
+      "3项优惠75"
+    ],
+    "rate_supplier": [],
+    "member_restricted": true,
+    "selection_rule": "每家酒店仅一个房型方案，优先无会员新客学生限制且无促销标签的普通可订报价，不拆分折扣变体"
+  },
+  {
+    "id": "128868159",
+    "name": "卡瑞酒店(深圳光明红花山体育馆店)",
+    "district": "光明区",
+    "address": "广东深圳光明区公明街道红花中路25小区1栋101室",
+    "hotel_id": "128868159",
+    "source_platform": "携程",
+    "source_url": "https://hotels.ctrip.com/hotels/detail/?cityId=30&hotelId=128868159&checkIn=2026-12-03&checkOut=2026-12-04&adult=2&children=0&crn=1&curr=CNY",
+    "captured_at": "2026-12-02T08:16:51.339Z",
+    "room_type": "卡瑞▪影视大床房",
+    "sale_room_id": "1664616154",
+    "physical_room_id": "525300874",
+    "price": 182,
+    "price_display": "¥182",
+    "price_info": {
+      "currency": "CNY",
+      "taxText": "",
+      "deletePrice": "¥390"
+    },
+    "total_price_info": {
+      "quantityDays": {
+        "title": "1间 x 1晚",
+        "content": "¥390"
+      },
+      "total": {
+        "title": "在线付",
+        "content": "¥182",
+        "localPriceDesc": ""
+      }
+    },
+    "max_guests": 2,
+    "guest_policy": {
+      "guestCount": 2,
+      "childCount": 0,
+      "countHover": "",
+      "childTitle": "",
+      "childHover": [
+        "这间客房最多可容纳2位客人，适合您的团队入住"
+      ],
+      "childType": 0
+    },
+    "query": {
+      "checkIn": "20261203",
+      "checkOut": "20261204",
+      "adult": 2,
+      "childInfoItems": [],
+      "roomQuantity": 1
+    },
+    "meal": "无早餐",
+    "cancellation": "入住当天23:59前可免费取消",
+    "cancel_steps": [
+      {
+        "deadline": "2026-12-04T00:00:00+08:00",
+        "start": "2026-12-02T16:16:00+08:00",
+        "policy": "免费取消",
+        "description": "免费"
+      },
+      {
+        "deadline": "",
+        "start": "2026-12-04T00:00:00+08:00",
+        "policy": "不可取消",
+        "description": "不可取消"
+      }
+    ],
+    "payment": "在线付",
+    "bed": "1张1.8米大床",
+    "area": "25–28平方米",
+    "window": "有窗",
+    "floor": "4-6层",
+    "tags": [
+      "3项优惠208",
+      "3项优惠208",
+      "新客体验钻石",
+      "限时抢购",
+      "仅剩3间",
+      "在线付",
+      "立即确认",
+      "酒店开票",
+      "1张1.8米大床",
+      "2人入住",
+      "无早餐",
+      "限时取消"
+    ],
+    "rate_labels": [
+      "新客体验钻石",
+      "3项优惠208"
+    ],
+    "rate_supplier": [],
+    "member_restricted": true,
+    "selection_rule": "每家酒店仅一个房型方案，优先无会员新客学生限制且无促销标签的普通可订报价，不拆分折扣变体"
+  },
+  {
+    "id": "135396069",
+    "name": "铂曼S酒店(深圳光明楼村地铁站店)",
+    "district": "光明区",
+    "address": "广东深圳光明区光电北路298号灵星雨科技大厦1楼大堂",
+    "hotel_id": "135396069",
+    "source_platform": "携程",
+    "source_url": "https://hotels.ctrip.com/hotels/detail/?cityId=30&hotelId=135396069&checkIn=2026-12-03&checkOut=2026-12-04&adult=2&children=0&crn=1&curr=CNY",
+    "captured_at": "2026-12-02T08:16:53.184Z",
+    "room_type": "铂曼-轻奢大床房",
+    "sale_room_id": "2250303172",
+    "physical_room_id": "581027151",
+    "price": 137,
+    "price_display": "¥137",
+    "price_info": {
+      "currency": "CNY",
+      "taxText": "",
+      "deletePrice": "¥237"
+    },
+    "total_price_info": {
+      "quantityDays": {
+        "title": "1间 x 1晚",
+        "content": "¥237"
+      },
+      "total": {
+        "title": "在线付",
+        "content": "¥137",
+        "localPriceDesc": ""
+      }
+    },
+    "max_guests": 2,
+    "guest_policy": {
+      "guestCount": 2,
+      "childCount": 0,
+      "countHover": "",
+      "childTitle": "",
+      "childHover": [
+        "这间客房最多可容纳2位客人，适合您的团队入住"
+      ],
+      "childType": 0
+    },
+    "query": {
+      "checkIn": "20261203",
+      "checkOut": "20261204",
+      "adult": 2,
+      "childInfoItems": [],
+      "roomQuantity": 1
+    },
+    "meal": "无早餐",
+    "cancellation": "入住当天20:00前可免费取消",
+    "cancel_steps": [
+      {
+        "deadline": "2026-12-03T20:00:00+08:00",
+        "start": "2026-12-02T16:16:00+08:00",
+        "policy": "免费取消",
+        "description": "免费"
+      },
+      {
+        "deadline": "",
+        "start": "2026-12-03T20:00:00+08:00",
+        "policy": "不可取消",
+        "description": "不可取消"
+      }
+    ],
+    "payment": "在线付",
+    "bed": "1张1.8米大床",
+    "area": "20–25平方米",
+    "window": "有窗",
+    "floor": "9层",
+    "tags": [
+      "2项优惠100",
+      "2项优惠100",
+      "新客体验钻石",
+      "5.8折",
+      "在线付",
+      "立即确认",
+      "酒店开票",
+      "1张1.8米大床",
+      "2人入住",
+      "无早餐",
+      "限时取消"
+    ],
+    "rate_labels": [
+      "新客体验钻石",
+      "2项优惠100"
+    ],
+    "rate_supplier": [],
+    "member_restricted": true,
+    "selection_rule": "每家酒店仅一个房型方案，优先无会员新客学生限制且无促销标签的普通可订报价，不拆分折扣变体"
+  },
+  {
+    "id": "112864849",
+    "name": "希尔曼酒店(深圳光明凤凰城店)",
+    "district": "光明区",
+    "address": "广东深圳光明区马田街道新庄社区大围沙河工业区15栋",
+    "hotel_id": "112864849",
+    "source_platform": "携程",
+    "source_url": "https://hotels.ctrip.com/hotels/detail/?cityId=30&hotelId=112864849&checkIn=2026-12-03&checkOut=2026-12-04&adult=2&children=0&crn=1&curr=CNY",
+    "captured_at": "2026-12-02T08:16:54.964Z",
+    "room_type": "享夜轻奢大床房【宽敞空间+通透采光+Mini冰箱】",
+    "sale_room_id": "1453065430",
+    "physical_room_id": "458396691",
+    "price": 169,
+    "price_display": "¥169",
+    "price_info": {
+      "currency": "CNY",
+      "taxText": "",
+      "deletePrice": "¥339"
+    },
+    "total_price_info": {
+      "quantityDays": {
+        "title": "1间 x 1晚",
+        "content": "¥339"
+      },
+      "total": {
+        "title": "在线付",
+        "content": "¥169",
+        "localPriceDesc": ""
+      }
+    },
+    "max_guests": 2,
+    "guest_policy": {
+      "guestCount": 2,
+      "childCount": 0,
+      "countHover": "",
+      "childTitle": "",
+      "childHover": [
+        "这间客房最多可容纳2位客人，适合您的团队入住"
+      ],
+      "childType": 0
+    },
+    "query": {
+      "checkIn": "20261203",
+      "checkOut": "20261204",
+      "adult": 2,
+      "childInfoItems": [],
+      "roomQuantity": 1
+    },
+    "meal": "无早餐",
+    "cancellation": "入住当天20:00前可免费取消",
+    "cancel_steps": [
+      {
+        "deadline": "2026-12-03T20:00:00+08:00",
+        "start": "2026-12-02T16:16:00+08:00",
+        "policy": "免费取消",
+        "description": "免费"
+      },
+      {
+        "deadline": "",
+        "start": "2026-12-03T20:00:00+08:00",
+        "policy": "不可取消",
+        "description": "不可取消"
+      }
+    ],
+    "payment": "在线付",
+    "bed": "1张1.8米大床",
+    "area": "23–27平方米",
+    "window": "有窗",
+    "floor": "2-8层",
+    "tags": [
+      "2项优惠170",
+      "2项优惠170",
+      "新客体验钻石",
+      "5.0折",
+      "礼",
+      "在线付",
+      "立即确认",
+      "酒店开票",
+      "1张1.8米大床",
+      "2人入住",
+      "无早餐",
+      "限时取消"
+    ],
+    "rate_labels": [
+      "新客体验钻石",
+      "2项优惠170"
+    ],
+    "rate_supplier": [],
+    "member_restricted": true,
+    "selection_rule": "每家酒店仅一个房型方案，优先无会员新客学生限制且无促销标签的普通可订报价，不拆分折扣变体"
+  },
+  {
+    "id": "105094235",
+    "name": "凡花逸品酒店(深圳技术大学东城大厦店)",
+    "district": "坪山区",
+    "address": "广东深圳坪山区兰竹东路13号东城大厦C座7楼",
+    "hotel_id": "105094235",
+    "source_platform": "携程",
+    "source_url": "https://hotels.ctrip.com/hotels/detail/?cityId=30&hotelId=105094235&checkIn=2026-12-03&checkOut=2026-12-04&adult=2&children=0&crn=1&curr=CNY",
+    "captured_at": "2026-12-02T08:16:56.781Z",
+    "room_type": "尊享大床房",
+    "sale_room_id": "1378141696",
+    "physical_room_id": "427124735",
+    "price": 173,
+    "price_display": "¥173",
+    "price_info": {
+      "currency": "CNY",
+      "taxText": "",
+      "deletePrice": "¥259"
+    },
+    "total_price_info": {
+      "quantityDays": {
+        "title": "1间 x 1晚",
+        "content": "¥259"
+      },
+      "total": {
+        "title": "在线付",
+        "content": "¥173",
+        "localPriceDesc": ""
+      }
+    },
+    "max_guests": 2,
+    "guest_policy": {
+      "guestCount": 2,
+      "childCount": 0,
+      "countHover": "",
+      "childTitle": "",
+      "childHover": [
+        "这间客房最多可容纳2位客人，适合您的团队入住"
+      ],
+      "childType": 0
+    },
+    "query": {
+      "checkIn": "20261203",
+      "checkOut": "20261204",
+      "adult": 2,
+      "childInfoItems": [],
+      "roomQuantity": 1
+    },
+    "meal": "2份早餐",
+    "cancellation": "入住当天21:00前可免费取消",
+    "cancel_steps": [
+      {
+        "deadline": "2026-12-03T21:00:00+08:00",
+        "start": "2026-12-02T16:16:00+08:00",
+        "policy": "免费取消",
+        "description": "免费"
+      },
+      {
+        "deadline": "",
+        "start": "2026-12-03T21:00:00+08:00",
+        "policy": "不可取消",
+        "description": "不可取消"
+      }
+    ],
+    "payment": "在线付",
+    "bed": "1张1.8米大床",
+    "area": "30–38平方米",
+    "window": "有窗",
+    "floor": "7层",
+    "tags": [
+      "3项优惠86",
+      "3项优惠86",
+      "新客体验钻石",
+      "门店首单",
+      "本酒店好评No.1",
+      "6.7折",
+      "在线付",
+      "立即确认",
+      "酒店开票",
+      "1张1.8米大床",
+      "2人入住",
+      "2份早餐",
+      "限时取消"
+    ],
+    "rate_labels": [
+      "新客体验钻石",
+      "门店首单",
+      "3项优惠86"
+    ],
+    "rate_supplier": [],
+    "member_restricted": true,
+    "selection_rule": "每家酒店仅一个房型方案，优先无会员新客学生限制且无促销标签的普通可订报价，不拆分折扣变体"
+  },
+  {
+    "id": "135394875",
+    "name": "禧云商务公寓(深圳坪山高铁站坪山围地铁站店)",
+    "district": "坪山区",
+    "address": "广东深圳坪山区坪山大道4042号",
+    "hotel_id": "135394875",
+    "source_platform": "携程",
+    "source_url": "https://hotels.ctrip.com/hotels/detail/?cityId=30&hotelId=135394875&checkIn=2026-12-03&checkOut=2026-12-04&adult=2&children=0&crn=1&curr=CNY",
+    "captured_at": "2026-12-02T08:16:58.505Z",
+    "room_type": "清居双床房【舒睡床品+冷藏冰箱+洗衣机】",
+    "sale_room_id": "2250152840",
+    "physical_room_id": "580991446",
+    "price": 93,
+    "price_display": "¥93",
+    "price_info": {
+      "currency": "CNY",
+      "taxText": "",
+      "deletePrice": "¥164"
+    },
+    "total_price_info": {
+      "quantityDays": {
+        "title": "1间 x 1晚",
+        "content": "¥164"
+      },
+      "total": {
+        "title": "在线付",
+        "content": "¥93",
+        "localPriceDesc": ""
+      }
+    },
+    "max_guests": 2,
+    "guest_policy": {
+      "guestCount": 2,
+      "childCount": 0,
+      "countHover": "",
+      "childTitle": "",
+      "childHover": [
+        "这间客房最多可容纳2位客人，适合您的团队入住"
+      ],
+      "childType": 0
+    },
+    "query": {
+      "checkIn": "20261203",
+      "checkOut": "20261204",
+      "adult": 2,
+      "childInfoItems": [],
+      "roomQuantity": 1
+    },
+    "meal": "无早餐",
+    "cancellation": "入住当天18:00前可免费取消",
+    "cancel_steps": [
+      {
+        "deadline": "2026-12-03T18:00:00+08:00",
+        "start": "2026-12-02T16:16:00+08:00",
+        "policy": "免费取消",
+        "description": "免费"
+      },
+      {
+        "deadline": "",
+        "start": "2026-12-03T18:00:00+08:00",
+        "policy": "不可取消",
+        "description": "不可取消"
+      }
+    ],
+    "payment": "在线付",
+    "bed": "2张1.5米双人床",
+    "area": "40平方米",
+    "window": "有窗",
+    "floor": "3层",
+    "tags": [
+      "4项优惠71",
+      "4项优惠71",
+      "新客体验钻石",
+      "折扣券",
+      "5.7折",
+      "在线付",
+      "立即确认",
+      "酒店开票",
+      "2张1.5米双人床",
+      "2人入住",
+      "无早餐",
+      "限时取消"
+    ],
+    "rate_labels": [
+      "新客体验钻石",
+      "折扣券",
+      "4项优惠71"
+    ],
+    "rate_supplier": [],
+    "member_restricted": true,
+    "selection_rule": "每家酒店仅一个房型方案，优先无会员新客学生限制且无促销标签的普通可订报价，不拆分折扣变体"
+  },
+  {
+    "id": "8975474",
+    "name": "鹏栖酒店(深圳坪山高铁站锦龙地铁站店)",
+    "district": "坪山区",
+    "address": "广东深圳坪山区东晟时代花园北门七号楼 (锦龙大道与坪河西路交汇处)",
+    "hotel_id": "8975474",
+    "source_platform": "携程",
+    "source_url": "https://hotels.ctrip.com/hotels/detail/?cityId=30&hotelId=8975474&checkIn=2026-12-03&checkOut=2026-12-04&adult=2&children=0&crn=1&curr=CNY",
+    "captured_at": "2026-12-02T08:17:00.225Z",
+    "room_type": "豪华大床房",
+    "sale_room_id": "1779010911",
+    "physical_room_id": "45191285",
+    "price": 135,
+    "price_display": "¥135",
+    "price_info": {
+      "currency": "CNY",
+      "taxText": "",
+      "deletePrice": "¥210"
+    },
+    "total_price_info": {
+      "quantityDays": {
+        "title": "1间 x 1晚",
+        "content": "¥210"
+      },
+      "total": {
+        "title": "在线付",
+        "content": "¥135",
+        "localPriceDesc": ""
+      }
+    },
+    "max_guests": 2,
+    "guest_policy": {
+      "guestCount": 2,
+      "childCount": 0,
+      "countHover": "",
+      "childTitle": "",
+      "childHover": [
+        "这间客房最多可容纳2位客人，适合您的团队入住"
+      ],
+      "childType": 0
+    },
+    "query": {
+      "checkIn": "20261203",
+      "checkOut": "20261204",
+      "adult": 2,
+      "childInfoItems": [],
+      "roomQuantity": 1
+    },
+    "meal": "无早餐",
+    "cancellation": "入住当天20:00前可免费取消",
+    "cancel_steps": [
+      {
+        "deadline": "2026-12-03T20:00:00+08:00",
+        "start": "2026-12-02T16:17:00+08:00",
+        "policy": "免费取消",
+        "description": "免费"
+      },
+      {
+        "deadline": "",
+        "start": "2026-12-03T20:00:00+08:00",
+        "policy": "不可取消",
+        "description": "不可取消"
+      }
+    ],
+    "payment": "在线付",
+    "bed": "1张1.81米特大床",
+    "area": "15–20平方米",
+    "window": "有窗",
+    "floor": "3层",
+    "tags": [
+      "3项优惠75",
+      "3项优惠75",
+      "新客体验钻石",
+      "门店首单",
+      "6.5折",
+      "在线付·可先住后付",
+      "立即确认",
+      "预约发票",
+      "1张1.81米特大床",
+      "2人入住",
+      "无早餐",
+      "限时取消"
+    ],
+    "rate_labels": [
+      "新客体验钻石",
+      "门店首单",
+      "3项优惠75"
+    ],
+    "rate_supplier": [],
+    "member_restricted": true,
+    "selection_rule": "每家酒店仅一个房型方案，优先无会员新客学生限制且无促销标签的普通可订报价，不拆分折扣变体"
+  }
+]
