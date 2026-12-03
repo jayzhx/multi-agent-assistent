@@ -40,28 +40,27 @@ def search_car_rentals(
         with get_connection() as conn:
             with conn.cursor() as cursor:
                 sql = """
-                    SELECT p.id, p.name, cp.location, cp.price_tier,
-                           cp.default_start_date, cp.default_end_date,
+                    SELECT p.id, p.name, cp.location, cp.vehicle_class,
+                           cp.seat_count,
                            EXISTS (
                                SELECT 1
                                FROM car_orders detail
                                JOIN orders o ON o.id = detail.order_id
                                WHERE detail.car_product_id = p.id
-                                 AND o.status IN ('pending', 'processing', 'confirmed')
+                                 AND o.status IN (1, 2, 3)
                            ) AS booked,
-                           p.base_amount_minor, p.currency
+                           p.price
                     FROM products p
                     JOIN car_products cp ON cp.product_id = p.id
                     WHERE p.product_type = 'car'
                       AND p.active = TRUE
-                      AND (p.id = %s OR p.external_product_id = %s)
+                      AND p.id = %s
                 """
-                params = [payload_id, f"legacy-car-{payload_id}"]
+                params = [payload_id]
                 if location_keyword:
                     sql += " AND cp.location ILIKE %s"
                     params.append(f"%{location_keyword}%")
-                sql += " ORDER BY CASE WHEN p.id = %s THEN 0 ELSE 1 END LIMIT 1"
-                params.append(payload_id)
+                sql += " LIMIT 1"
                 cursor.execute(sql, params)
                 rental = cursor.fetchone()
         if rental is None:
@@ -70,12 +69,10 @@ def search_car_rentals(
             "id": rental[0],
             "name": rental[1],
             "location": rental[2],
-            "price_tier": rental[3],
-            "start_date": rental[4],
-            "end_date": rental[5],
-            "booked": rental[6],
-            "amount_minor": rental[7],
-            "currency": rental[8],
+            "vehicle_class": rental[3],
+            "seat_count": rental[4],
+            "booked": rental[5],
+            "price": float(rental[6]),
             "chunk": payload["content"],
             "similarity": result.score,
         })
@@ -87,7 +84,7 @@ def search_car_rentals(
 @tool
 async def book_car_rental(rental_id: int, *, config: RunnableConfig) -> str:
     """根据车辆产品 ID 创建当前用户的正式订单。"""
-    return create_car_order(rental_id, get_passenger_id(config))
+    return create_car_order(rental_id, get_passenger_id(config), idempotency_key=config.get("configurable", {}).get("order_request_id"))
 
 
 @tool

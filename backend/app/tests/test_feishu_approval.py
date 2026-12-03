@@ -1,6 +1,8 @@
 import asyncio
 import unittest
 import json
+import uuid
+from datetime import date, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -8,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from backend.app.api.main import app
 from backend.app.api import main as web_main
+from backend.app.db.database import get_connection
 from backend.app.integrations.feishu import approval_service as feishu_approval_service
 from backend.app.integrations.feishu import long_connection as feishu_long_connection
 
@@ -20,6 +23,47 @@ def tearDownModule():
 
 
 class FeishuApprovalServiceTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        suffix = uuid.uuid4().hex[:10]
+        self.product_ids = []
+        self.start_date = date.today() + timedelta(days=10)
+        self.end_date = self.start_date + timedelta(days=2)
+        with get_connection() as conn:
+            with conn.cursor() as cursor:
+                for product_type, price in [("flight", "1280.50"), ("hotel", "399.50"), ("car", "299.25")]:
+                    cursor.execute(
+                        """INSERT INTO products (product_code, product_type, name, price)
+                           VALUES (%s, %s, %s, %s) RETURNING id""",
+                        (f"FEISHU-{suffix}-{product_type}".upper(), product_type, f"审批测试{product_type}", price),
+                    )
+                    product_id = cursor.fetchone()[0]
+                    self.product_ids.append(product_id)
+                    if product_type == "flight":
+                        cursor.execute(
+                            """INSERT INTO flight_products (product_id, flight_no, departure_airport,
+                               arrival_airport, scheduled_departure, scheduled_arrival)
+                               VALUES (%s, %s, 'PEK', 'SHA', CURRENT_TIMESTAMP + INTERVAL '10 day',
+                                       CURRENT_TIMESTAMP + INTERVAL '10 day 2 hour')""",
+                            (product_id, f"CA{suffix}"),
+                        )
+                    elif product_type == "hotel":
+                        cursor.execute(
+                            """INSERT INTO hotel_products (product_id, location, room_type, checkin_date, checkout_date)
+                               VALUES (%s, '北京', '标准间', %s, %s)""",
+                            (product_id, self.start_date, self.end_date),
+                        )
+                    else:
+                        cursor.execute(
+                            """INSERT INTO car_products (product_id, location, vehicle_class, seat_count)
+                               VALUES (%s, '北京', '轿车', 5)""",
+                            (product_id,),
+                        )
+        self.flight_id, self.hotel_id, self.car_id = self.product_ids
+
+    def tearDown(self):
+        with get_connection() as conn:
+            conn.execute("DELETE FROM products WHERE id = ANY(%s)", (self.product_ids,))
+
     async def test_create_instance_persists_external_code(self):
         settings = SimpleNamespace(
             FEISHU_APPROVAL_CODE="approval-code",
@@ -44,7 +88,7 @@ class FeishuApprovalServiceTests(unittest.IsolatedAsyncioTestCase):
         ) as attach_external_approval:
             instance_code = await feishu_approval_service.create_approval_instance(
                 10,
-                {"tool_calls": [{"name": "book_hotel", "args": {"hotel_id": 1}}]},
+                {"tool_calls": [{"name": "book_hotel", "args": {"hotel_id": self.hotel_id}}]},
             )
 
         self.assertEqual(instance_code, "instance-1")
@@ -52,7 +96,7 @@ class FeishuApprovalServiceTests(unittest.IsolatedAsyncioTestCase):
         form = json.loads(request_feishu.await_args.kwargs["json_body"]["form"])
         self.assertIn("审批事项：酒店预订", form[0]["value"])
         self.assertIn("酒店：", form[0]["value"])
-        self.assertIn("预计金额：", form[0]["value"])
+        self.assertIn("预计金额：人民币 799.00 元", form[0]["value"])
         self.assertNotIn("book_hotel", form[0]["value"])
         self.assertNotIn("{", form[0]["value"])
         attach_external_approval.assert_called_once_with(
@@ -77,23 +121,30 @@ class FeishuApprovalServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(result)
         request_feishu.assert_not_awaited()
 
-    def test_four_booking_summaries_are_human_readable(self):
+    def test_three_booking_summaries_are_human_readable_and_use_yuan(self):
         cases = [
-            ("book_flight", {"flight_id": 1}, "航班预订"),
-            ("book_hotel", {"hotel_id": 1}, "酒店预订"),
-            ("book_car_rental", {"rental_id": 1}, "租车预订"),
-            ("book_excursion", {"recommendation_id": 1}, "行程预订"),
+            ("book_flight", {"flight_id": self.flight_id}, "航班预订", "1280.50"),
+            ("book_hotel", {"hotel_id": self.hotel_id}, "酒店预订", "799.00"),
+            ("book_car_rental", {"rental_id": self.car_id, "start_date": self.start_date, "end_date": self.end_date}, "租车预订", "598.50"),
         ]
 
-        for tool_name, args, label in cases:
+        for tool_name, args, label, amount in cases:
             with self.subTest(tool_name=tool_name):
                 summary = feishu_approval_service.summarize_action({
                     "tool_calls": [{"name": tool_name, "args": args}],
                 })
                 self.assertIn(f"审批事项：{label}", summary)
-                self.assertIn("预计金额：", summary)
+                self.assertIn(f"预计金额：人民币 {amount} 元", summary)
                 self.assertNotIn(tool_name, summary)
                 self.assertNotIn("{", summary)
+                if tool_name == "book_flight":
+                    self.assertIn("订单确认后仍需实际出票", summary)
+
+    def test_trip_booking_summary_is_not_supported(self):
+        with self.assertRaisesRegex(ValueError, "当前产品库暂不支持行程预订"):
+            feishu_approval_service.summarize_action({
+                "tool_calls": [{"name": "book_excursion", "args": {"recommendation_id": 1}}],
+            })
 
     async def test_cancel_and_approve_follow_official_v4_contract(self):
         settings = SimpleNamespace(FEISHU_APPROVAL_CODE="approval-code")

@@ -129,24 +129,15 @@ class VectorDB:
     def format_content(self, data, collection_name):
         # 为不同集合实现对应的内容格式化逻辑
         if collection_name == 'car_rentals_collection':
-            return f"租车信息：{data['name']}，地点：{data['location']}，价格档位：{data['price_tier']}。" +\
-                f"默认租赁开始日期为 {data['default_start_date']}，结束日期为 {data['default_end_date']}。"
-
-        elif collection_name == 'excursions_collection':
-            return f"出游项目：{data['name']}，地点：{data['location']}。" +\
-                f"补充说明：{data['details']}。" +\
-                    f"关键词：{data['keywords']}。"
+            return f"租车信息：{data['name']}，地点：{data['location']}，车型：{data['vehicle_class']}，座位数：{data['seat_count']}，每日价格：{data['price']} 元。"
 
         elif collection_name == 'flights_collection':
-
-            return f"航班 {data['flight_no']}，从 {data['departure_airport']} 飞往 {data['arrival_airport']}。" +\
-                f"计划起飞时间为 {data['scheduled_departure']}，计划到达时间为 {data['scheduled_arrival']}。" +\
-                    f"实际起飞时间为 {data['actual_departure']}，实际到达时间为 {data['actual_arrival']}。" +\
-                        f"当前航班状态为“{data['status']}”，执飞机型代码为 {data['aircraft_code']}。"
+            return f"航班 {data['flight_no']}，从 {data['departure_airport']} 飞往 {data['arrival_airport']}。" + \
+                f"计划起飞时间为 {data['scheduled_departure']}，计划到达时间为 {data['scheduled_arrival']}，价格：{data['price']} 元。"
 
         elif collection_name == 'hotels_collection':
-            return f"酒店 {data['name']}，位于 {data['location']}，价格档位为 {data['price_tier']}。" +\
-                f"默认入住日期为 {data['default_checkin_date']}，退房日期为 {data['default_checkout_date']}。"
+            return f"酒店 {data['name']}，位于 {data['location']}，房型：{data['room_type']}，每晚价格：{data['price']} 元。" + \
+                f"默认入住日期为 {data['checkin_date']}，退房日期为 {data['checkout_date']}，最多入住 {data['max_guests']} 人。"
 
         elif collection_name == 'faq_collection':
             return data['page_content']  # FAQ 直接返回页面内容
@@ -383,40 +374,23 @@ class VectorDB:
             # 商品名称和价格存放在公共表，索引时使用固定联表查询。
             catalog_queries = {
                 "flight_products": """
-                    SELECT p.id AS product_id, p.name, p.base_amount_minor,
-                           p.currency, fp.flight_no, fp.departure_airport,
-                           fp.arrival_airport, fp.scheduled_departure,
-                           fp.scheduled_arrival, fp.actual_departure,
-                           fp.actual_arrival, fp.status, fp.aircraft_code
-                    FROM products p
-                    JOIN flight_products fp ON fp.product_id = p.id
-                    WHERE p.active = TRUE
+                    SELECT p.id AS product_id, p.name, p.price, p.attributes,
+                           fp.flight_no, fp.departure_airport, fp.arrival_airport,
+                           fp.scheduled_departure, fp.scheduled_arrival
+                    FROM products p JOIN flight_products fp ON fp.product_id = p.id
+                    WHERE p.active = TRUE AND p.product_type = 'flight'
                 """,
                 "hotel_products": """
-                    SELECT p.id AS product_id, p.name, p.base_amount_minor,
-                           p.currency, hp.location, hp.room_type, hp.price_tier,
-                           hp.default_checkin_date, hp.default_checkout_date,
-                           hp.max_guests, hp.amenities
-                    FROM products p
-                    JOIN hotel_products hp ON hp.product_id = p.id
-                    WHERE p.active = TRUE
+                    SELECT p.id AS product_id, p.name, p.price, p.attributes,
+                           hp.location, hp.room_type, hp.checkin_date, hp.checkout_date, hp.max_guests
+                    FROM products p JOIN hotel_products hp ON hp.product_id = p.id
+                    WHERE p.active = TRUE AND p.product_type = 'hotel'
                 """,
                 "car_products": """
-                    SELECT p.id AS product_id, p.name, p.base_amount_minor,
-                           p.currency, cp.location, cp.vehicle_class, cp.brand,
-                           cp.model, cp.seat_count, cp.price_tier,
-                           cp.default_start_date, cp.default_end_date
-                    FROM products p
-                    JOIN car_products cp ON cp.product_id = p.id
-                    WHERE p.active = TRUE
-                """,
-                "trip_products": """
-                    SELECT p.id AS product_id, p.name, p.base_amount_minor,
-                           p.currency, tp.location, tp.keywords, tp.details,
-                           tp.duration_minutes
-                    FROM products p
-                    JOIN trip_products tp ON tp.product_id = p.id
-                    WHERE p.active = TRUE
+                    SELECT p.id AS product_id, p.name, p.price, p.attributes,
+                           cp.location, cp.vehicle_class, cp.seat_count
+                    FROM products p JOIN car_products cp ON cp.product_id = p.id
+                    WHERE p.active = TRUE AND p.product_type = 'car'
                 """,
             }
             catalog_query = catalog_queries.get(self.table_name)

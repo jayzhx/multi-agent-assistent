@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from typing import Any, Dict
 
 from backend.app.db.database import get_connection
@@ -43,19 +43,16 @@ ORDER_TYPE_LABELS = {
 }
 
 STATUS_LABELS = {
-    "pending": "待处理",
-    "processing": "处理中",
-    "confirmed": "已确认",
-    "cancelled": "已取消",
-    "failed": "失败",
+    1: "待处理",
+    2: "处理中",
+    3: "已确认",
+    4: "已取消",
+    5: "失败",
 }
 
 
-def format_amount(amount_minor: int, currency: str) -> str:
-    amount = amount_minor / 100
-    if currency == "CNY":
-        return f"人民币 {amount:.2f} 元"
-    return f"{currency} {amount:.2f}"
+def format_amount(amount, currency: str = "CNY") -> str:
+    return f"人民币 {amount:.2f} 元"
 
 
 def format_datetime(value: Any) -> str:
@@ -64,19 +61,6 @@ def format_datetime(value: Any) -> str:
     if isinstance(value, date):
         return value.isoformat()
     return str(value or "未指定")
-
-
-def normalize_date(value: Any, fallback: date) -> date:
-    if isinstance(value, datetime):
-        return value.date()
-    if isinstance(value, date):
-        return value
-    if value:
-        try:
-            return date.fromisoformat(str(value)[:10])
-        except ValueError:
-            pass
-    return fallback
 
 
 def join_summary(parts: list[str]) -> str:
@@ -116,8 +100,8 @@ def build_booking_detail(tool_name: str, args: Dict[str, Any]) -> Dict[str, Any]
                     ("航线", f"{flight[1]} 至 {flight[2]}"),
                     ("起飞", flight[3]),
                     ("到达", flight[4]),
-                    ("舱位", "经济舱"),
-                    ("预计金额", format_amount(product["unit_amount_minor"], product["currency"])),
+                    ("票务", "订单确认后仍需实际出票"),
+                    ("预计金额", format_amount(product["unit_price"])),
                     ("航班产品ID", product_id),
                 ])
 
@@ -126,8 +110,8 @@ def build_booking_detail(tool_name: str, args: Dict[str, Any]) -> Dict[str, Any]
                 product = get_product(cursor, "hotel", product_id)
                 cursor.execute(
                     """
-                    SELECT p.name, hp.location, hp.default_checkin_date,
-                           hp.default_checkout_date, hp.room_type
+                    SELECT p.name, hp.location, hp.checkin_date,
+                           hp.checkout_date, hp.room_type
                     FROM products p
                     JOIN hotel_products hp ON hp.product_id = p.id
                     WHERE p.id = %s
@@ -151,7 +135,7 @@ def build_booking_detail(tool_name: str, args: Dict[str, Any]) -> Dict[str, Any]
                     ("入住", checkin_date),
                     ("退房", checkout_date),
                     ("住宿", f"{nights}晚"),
-                    ("预计金额", format_amount(product["unit_amount_minor"] * nights, product["currency"])),
+                    ("预计金额", format_amount(product["unit_price"] * nights)),
                     ("酒店产品ID", product_id),
                 ])
 
@@ -160,8 +144,7 @@ def build_booking_detail(tool_name: str, args: Dict[str, Any]) -> Dict[str, Any]
                 product = get_product(cursor, "car", product_id)
                 cursor.execute(
                     """
-                    SELECT p.name, cp.location, cp.default_start_date,
-                           cp.default_end_date, cp.vehicle_class, cp.brand, cp.model
+                    SELECT p.name, cp.location, cp.vehicle_class
                     FROM products p
                     JOIN car_products cp ON cp.product_id = p.id
                     WHERE p.id = %s
@@ -174,52 +157,22 @@ def build_booking_detail(tool_name: str, args: Dict[str, Any]) -> Dict[str, Any]
                 start_date, end_date = resolve_service_dates(
                     args.get("start_date"),
                     args.get("end_date"),
-                    rental[2],
-                    rental[3],
+                    None,
+                    None,
                 )
                 days = max((end_date - start_date).days, 1)
-                vehicle = " ".join(
-                    str(value) for value in (rental[5], rental[6], rental[4]) if value
-                ) or rental[0]
+                vehicle = " ".join(str(value) for value in (rental[0], rental[2]) if value)
                 return build_detail(tool_name, [
                     ("车辆", vehicle),
                     ("取还地点", rental[1]),
                     ("取车", start_date),
                     ("还车", end_date),
                     ("租期", f"{days}天"),
-                    ("预计金额", format_amount(product["unit_amount_minor"] * days, product["currency"])),
+                    ("预计金额", format_amount(product["unit_price"] * days)),
                     ("车辆产品ID", product_id),
                 ])
 
-            product_id = int(args["recommendation_id"])
-            product = get_product(cursor, "trip", product_id)
-            cursor.execute(
-                """
-                SELECT p.name, tp.location, tp.details, tp.duration_minutes
-                FROM products p
-                JOIN trip_products tp ON tp.product_id = p.id
-                WHERE p.id = %s
-                """,
-                (product["id"],),
-            )
-            trip = cursor.fetchone()
-            if trip is None:
-                raise ValueError("行程产品不存在。")
-            visit_date = normalize_date(
-                args.get("visit_date"),
-                date.today() + timedelta(days=1),
-            )
-            participant_count = max(int(args.get("participant_count", 1)), 1)
-            duration = f"{trip[3]}分钟" if trip[3] else "以产品说明为准"
-            return build_detail(tool_name, [
-                ("行程", trip[0]),
-                ("地点", trip[1]),
-                ("日期", visit_date),
-                ("人数", f"{participant_count}人"),
-                ("时长", duration),
-                ("预计金额", format_amount(product["unit_amount_minor"] * participant_count, product["currency"])),
-                ("行程产品ID", product_id),
-            ])
+            raise ValueError("当前产品库暂不支持行程预订。")
 
 
 def build_order_operation_detail(tool_name: str, args: Dict[str, Any]) -> Dict[str, Any]:
@@ -230,7 +183,7 @@ def build_order_operation_detail(tool_name: str, args: Dict[str, Any]) -> Dict[s
         with conn.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT order_no, order_type, total_amount_minor, currency,
+                SELECT order_no, order_type, total_amount,
                        status, service_start_at, service_end_at
                 FROM orders WHERE id = %s
                 """,
@@ -248,9 +201,9 @@ def build_order_operation_detail(tool_name: str, args: Dict[str, Any]) -> Dict[s
     return build_detail(tool_name, [
         ("订单号", order[0]),
         ("订单类型", ORDER_TYPE_LABELS.get(order[1], order[1])),
-        ("当前状态", STATUS_LABELS.get(order[4], order[4])),
-        ("服务时间", f"{format_datetime(order[5])} 至 {format_datetime(order[6])}"),
-        ("订单金额", format_amount(order[2], order[3])),
+        ("当前状态", STATUS_LABELS.get(order[3], order[3])),
+        ("服务时间", f"{format_datetime(order[4])} 至 {format_datetime(order[5])}"),
+        ("订单金额", format_amount(order[2])),
         *changes,
     ])
 

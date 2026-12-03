@@ -1,4 +1,5 @@
 import json
+import uuid
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
@@ -37,7 +38,7 @@ def build_default_session(session_id: str) -> Dict[str, Any]:
         "pending_action": None,
         "user_decision": None,
         "operation_log": [],
-        "created_at": datetime.now().isoformat(),
+        "created_time": datetime.now().isoformat(),
         "user_profile": {},
         "config": {},
     }
@@ -50,7 +51,7 @@ def get_user_session(session_id: str) -> Dict[str, Any]:
         with conn.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT session_id, user_profile, config, created_at
+                SELECT session_id, user_id, user_profile, config, created_time
                 FROM user_sessions
                 WHERE session_id = %s
                 """,
@@ -59,10 +60,10 @@ def get_user_session(session_id: str) -> Dict[str, Any]:
             session = cursor.fetchone()
             cursor.execute(
                 """
-                SELECT id, user_message, ai_response, created_at
+                SELECT id, user_message, ai_response, created_time
                 FROM chat_history
                 WHERE session_id = %s
-                ORDER BY created_at, id
+                ORDER BY created_time, id
                 """,
                 (session_id,),
             )
@@ -72,7 +73,7 @@ def get_user_session(session_id: str) -> Dict[str, Any]:
                 SELECT action, decision
                 FROM pending_actions
                 WHERE session_id = %s AND status = 'pending'
-                ORDER BY created_at DESC, id DESC
+                ORDER BY created_time DESC, id DESC
                 LIMIT 1
                 """,
                 (session_id,),
@@ -80,10 +81,10 @@ def get_user_session(session_id: str) -> Dict[str, Any]:
             pending = cursor.fetchone()
             cursor.execute(
                 """
-                SELECT log_type, title, content, created_at
-                FROM operation_logs
+                SELECT log_type, title, content, created_time
+                FROM operation_log
                 WHERE session_id = %s
-                ORDER BY created_at, id
+                ORDER BY created_time, id
                 """,
                 (session_id,),
             )
@@ -95,11 +96,15 @@ def get_user_session(session_id: str) -> Dict[str, Any]:
             trace = json.loads(item["content"])
             traces[trace["history_id"]] = trace["steps"]
 
+    config = dict(session["config"])
+    if session["user_id"] is not None:
+        # 旧会话可能保存已移除的乘机人编号，运行时始终以会话所属用户为准。
+        config.update(user_id=session["user_id"], passenger_id=f"user-{session['user_id']}")
     return {
         "session_id": session["session_id"],
         "chat_history": [
             {
-                "timestamp": serialize_time(item["created_at"]),
+                "timestamp": serialize_time(item["created_time"]),
                 "user_message": item["user_message"],
                 "ai_response": item["ai_response"],
                 "steps": traces.get(item["id"], []),
@@ -113,13 +118,13 @@ def get_user_session(session_id: str) -> Dict[str, Any]:
                 "type": item["log_type"],
                 "title": item["title"],
                 "content": item["content"],
-                "timestamp": serialize_time(item["created_at"]),
+                "timestamp": serialize_time(item["created_time"]),
             }
             for item in logs
         ],
-        "created_at": serialize_time(session["created_at"]),
+        "created_time": serialize_time(session["created_time"]),
         "user_profile": session["user_profile"],
-        "config": session["config"],
+        "config": config,
     }
 
 
@@ -143,19 +148,19 @@ def get_user_sessions(user_id: int) -> List[Dict[str, Any]]:
                 SELECT s.session_id,
                        COALESCE(first_message.user_message, '新对话') AS title,
                        COUNT(h.id) AS message_count,
-                       COALESCE(MAX(h.created_at), s.created_at) AS updated_at
+                       COALESCE(MAX(h.created_time), s.created_time) AS updated_time
                 FROM user_sessions s
                 LEFT JOIN chat_history h ON h.session_id = s.session_id
                 LEFT JOIN LATERAL (
                     SELECT user_message
                     FROM chat_history
                     WHERE session_id = s.session_id
-                    ORDER BY created_at, id
+                    ORDER BY created_time, id
                     LIMIT 1
                 ) first_message ON TRUE
                 WHERE s.user_id = %s
-                GROUP BY s.session_id, s.created_at, first_message.user_message
-                ORDER BY updated_at DESC, s.session_id DESC
+                GROUP BY s.session_id, s.created_time, first_message.user_message
+                ORDER BY updated_time DESC, s.session_id DESC
                 """,
                 (user_id,),
             )
@@ -165,7 +170,7 @@ def get_user_sessions(user_id: int) -> List[Dict[str, Any]]:
             "session_id": row["session_id"],
             "title": row["title"][:24],
             "message_count": row["message_count"],
-            "updated_at": serialize_time(row["updated_at"]),
+            "updated_time": serialize_time(row["updated_time"]),
         }
         for row in rows
     ]
@@ -218,7 +223,7 @@ def update_user_chat_history(
             if steps:
                 # 流程与回答在同一事务内保存，复用日志表，无需变更数据库结构。
                 cursor.execute(
-                    """INSERT INTO operation_logs (session_id, log_type, title, content)
+                    """INSERT INTO operation_log (session_id, log_type, title, content)
                        VALUES (%s, 'response_trace', '本轮处理流程', %s)""",
                     (session_id, json.dumps({"history_id": history_id, "steps": steps}, ensure_ascii=False)),
                 )
@@ -226,13 +231,14 @@ def update_user_chat_history(
 
 def set_pending_action(session_id: str, action_details: Dict[str, Any]) -> int:
     """创建新的待审批动作，并取消该会话之前未完成的动作。"""
+    action_details = {**action_details, "request_id": action_details.get("request_id") or uuid.uuid4().hex}
     ensure_session(session_id)
     with get_connection() as conn:
         with conn.cursor() as cursor:
             cursor.execute(
                 """
                 UPDATE pending_actions
-                SET status = 'cancelled', resolved_at = CURRENT_TIMESTAMP
+                SET status = 'cancelled', resolved_time = CURRENT_TIMESTAMP
                 WHERE session_id = %s AND status IN ('pending', 'processing')
                 """,
                 (session_id,),
@@ -257,7 +263,7 @@ def get_pending_action(session_id: str) -> Optional[Dict[str, Any]]:
                 SELECT action
                 FROM pending_actions
                 WHERE session_id = %s AND status = 'pending'
-                ORDER BY created_at DESC, id DESC
+                ORDER BY created_time DESC, id DESC
                 LIMIT 1
                 """,
                 (session_id,),
@@ -278,7 +284,7 @@ def claim_pending_action(session_id: str) -> Optional[Dict[str, Any]]:
                     SELECT id
                     FROM pending_actions
                     WHERE session_id = %s AND status = 'pending'
-                    ORDER BY created_at DESC, id DESC
+                    ORDER BY created_time DESC, id DESC
                     LIMIT 1
                     FOR UPDATE SKIP LOCKED
                 )
@@ -305,12 +311,12 @@ def resolve_pending_action(
                 SET status = %s,
                     decision = %s,
                     error_message = %s,
-                    resolved_at = CURRENT_TIMESTAMP
+                    resolved_time = CURRENT_TIMESTAMP
                 WHERE id = (
                     SELECT id
                     FROM pending_actions
                     WHERE session_id = %s AND status = 'processing'
-                    ORDER BY created_at DESC, id DESC
+                    ORDER BY created_time DESC, id DESC
                     LIMIT 1
                 )
                 RETURNING id
@@ -332,7 +338,7 @@ def clear_pending_action(session_id: str) -> None:
             cursor.execute(
                 """
                 UPDATE pending_actions
-                SET status = 'cancelled', resolved_at = CURRENT_TIMESTAMP
+                SET status = 'cancelled', resolved_time = CURRENT_TIMESTAMP
                 WHERE session_id = %s AND status IN ('pending', 'processing')
                 """,
                 (session_id,),
@@ -349,7 +355,7 @@ def set_user_decision(session_id: str, decision: str) -> None:
                 WHERE id = (
                     SELECT id FROM pending_actions
                     WHERE session_id = %s AND status IN ('pending', 'processing')
-                    ORDER BY created_at DESC, id DESC LIMIT 1
+                    ORDER BY created_time DESC, id DESC LIMIT 1
                 )
                 """,
                 (decision, session_id),
@@ -363,7 +369,7 @@ def get_user_decision(session_id: str) -> Optional[str]:
                 """
                 SELECT decision FROM pending_actions
                 WHERE session_id = %s AND status IN ('pending', 'processing')
-                ORDER BY created_at DESC, id DESC LIMIT 1
+                ORDER BY created_time DESC, id DESC LIMIT 1
                 """,
                 (session_id,),
             )
@@ -386,13 +392,13 @@ def clear_user_decision(session_id: str) -> None:
 def add_operation_log(session_id: str, log_entry: Dict[str, Any]) -> None:
     ensure_session(session_id)
     timestamp = log_entry.get("timestamp")
-    created_at = datetime.fromisoformat(timestamp) if timestamp else datetime.now()
+    created_time = datetime.fromisoformat(timestamp) if timestamp else datetime.now()
     with get_connection() as conn:
         with conn.cursor() as cursor:
             cursor.execute(
                 """
-                INSERT INTO operation_logs (
-                    session_id, log_type, title, content, created_at
+                INSERT INTO operation_log (
+                    session_id, log_type, title, content, created_time
                 ) VALUES (%s, %s, %s, %s, %s)
                 """,
                 (
@@ -400,7 +406,7 @@ def add_operation_log(session_id: str, log_entry: Dict[str, Any]) -> None:
                     log_entry.get("type", "system_message"),
                     log_entry.get("title", "操作日志"),
                     normalize_content(log_entry.get("content", "")),
-                    created_at,
+                    created_time,
                 ),
             )
             if log_entry.get("type") == "error":
@@ -417,10 +423,10 @@ def get_operation_log(session_id: str, limit: int = 50) -> List[Dict[str, Any]]:
         with conn.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT log_type, title, content, created_at
-                FROM operation_logs
+                SELECT log_type, title, content, created_time
+                FROM operation_log
                 WHERE session_id = %s
-                ORDER BY created_at DESC, id DESC
+                ORDER BY created_time DESC, id DESC
                 LIMIT %s
                 """,
                 (session_id, limit),
@@ -431,7 +437,7 @@ def get_operation_log(session_id: str, limit: int = 50) -> List[Dict[str, Any]]:
             "type": row["log_type"],
             "title": row["title"],
             "content": row["content"],
-            "timestamp": serialize_time(row["created_at"]),
+            "timestamp": serialize_time(row["created_time"]),
         }
         for row in reversed(rows)
     ]
@@ -440,7 +446,7 @@ def get_operation_log(session_id: str, limit: int = 50) -> List[Dict[str, Any]]:
 def clear_operation_log(session_id: str) -> None:
     with get_connection() as conn:
         with conn.cursor() as cursor:
-            cursor.execute("DELETE FROM operation_logs WHERE session_id = %s", (session_id,))
+            cursor.execute("DELETE FROM operation_log WHERE session_id = %s", (session_id,))
 
 
 def attach_external_approval(

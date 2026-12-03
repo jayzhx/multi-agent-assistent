@@ -55,8 +55,10 @@ class PostgreSQLSessionStorageTests(unittest.TestCase):
         action = {"tool_calls": [{"id": "call-1", "name": "book_hotel", "args": {"hotel_id": 1}}]}
         set_pending_action(self.session_id, action)
 
-        self.assertEqual(get_pending_action(self.session_id), action)
-        self.assertEqual(claim_pending_action(self.session_id), action)
+        stored = get_pending_action(self.session_id)
+        self.assertEqual(stored["tool_calls"], action["tool_calls"])
+        self.assertTrue(stored["request_id"])
+        self.assertEqual(claim_pending_action(self.session_id), stored)
         self.assertIsNone(claim_pending_action(self.session_id))
 
         resolve_pending_action(self.session_id, "approve")
@@ -101,6 +103,14 @@ class PostgreSQLSessionStorageTests(unittest.TestCase):
         self.assertEqual(get_user_session(self.session_id)["chat_history"][0]["user_message"], "查询宝安酒店")
         self.assertEqual(get_user_session(second_session_id)["chat_history"][0]["user_message"], "查询深圳航班")
         self.assertTrue(session_belongs_to_user(second_session_id, self.user["id"]))
+
+    def test_restored_session_uses_current_owner_identity(self):
+        sync_session_identity(self.session_id, self.user, {
+            **self.config, "passenger_id": "P-LEGACY", "user_id": 999999,
+        })
+        config = get_user_session(self.session_id)["config"]
+        self.assertEqual(config["user_id"], self.user["id"])
+        self.assertEqual(config["passenger_id"], f"user-{self.user['id']}")
 
 
 if __name__ == "__main__":

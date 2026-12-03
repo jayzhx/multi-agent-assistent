@@ -15,7 +15,7 @@ from backend.app.db.database import get_connection
 
 def initialize_schema():
     with get_connection() as conn:
-        conn.execute(Path(__file__).with_name("schema.sql").read_text(encoding="utf-8"))
+        conn.execute((Path(__file__).parents[1] / "migrations" / "init_postgresql.sql").read_text(encoding="utf-8"))
 
 
 def cipher():
@@ -37,7 +37,7 @@ def get_resource(resource_type, resource_id, *, private=False, conn=None):
     if conn is None:
         with get_connection(rows_as_dict=True) as connection:
             return get_resource(resource_type, resource_id, private=private, conn=connection)
-    row = conn.execute("SELECT * FROM admin_resources WHERE resource_type = %s AND id = %s",
+    row = conn.execute("SELECT * FROM config_resources WHERE resource_type = %s AND id = %s",
                        (resource_type, resource_id)).fetchone()
     if not row:
         raise HTTPException(404, "管理对象不存在。")
@@ -56,38 +56,38 @@ def get_resource(resource_type, resource_id, *, private=False, conn=None):
                 data[key] = redact(value)
             else:
                 data[f"{key}_configured"] = bool(value)
-    return {**data, "id": row["id"], "created_at": row["created_at"], "updated_at": row["updated_at"]}
+    return {**data, "id": row["id"], "created_time": row["created_time"], "updated_time": row["updated_time"]}
 
 
 def resource_list(resource_type):
     with get_connection(rows_as_dict=True) as conn:
-        rows = conn.execute("SELECT id FROM admin_resources WHERE resource_type = %s ORDER BY created_at, id",
+        rows = conn.execute("SELECT id FROM config_resources WHERE resource_type = %s ORDER BY created_time, id",
                             (resource_type,)).fetchall()
         return [get_resource(resource_type, row["id"], conn=conn) for row in rows]
 
 
 def audit(conn, actor_id, action, target_type, target_id, *, before=None, after=None,
           category="configuration", result="success", details=None, summary=""):
-    conn.execute("""INSERT INTO admin_audit
-        (actor_id,category,action,target_type,target_id,result,summary,before_data,after_data,details,request_id)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-        (actor_id, category, action, target_type, str(target_id), result, summary or action,
-         Jsonb(redact(json.loads(json.dumps(before, default=str)))),
-         Jsonb(redact(json.loads(json.dumps(after, default=str)))), Jsonb(redact(details)), uuid.uuid4().hex))
+    details = {**(details or {}), "category": category, "before_data": before, "after_data": after}
+    conn.execute("""INSERT INTO operation_log
+        (actor_id,session_id,log_type,title,content,action,target_type,target_id,result,details,request_id)
+        VALUES (%s,%s,'audit',%s,%s,%s,%s,%s,%s,%s,%s)""",
+        (actor_id, details.get("session_id"), (summary or action)[:200], summary, action, target_type, str(target_id), result,
+         Jsonb(redact(json.loads(json.dumps(details, default=str)))), uuid.uuid4().hex))
 
 
 def save_resource(resource_type, data, actor_id=None, resource_id=None, *, seed=False):
     resource_id = resource_id or data.get("id") or uuid.uuid4().hex
     with get_connection(rows_as_dict=True) as conn:
         conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"{resource_type}:{resource_id}",))
-        existing = conn.execute("SELECT resource_type FROM admin_resources WHERE id = %s", (resource_id,)).fetchone()
+        existing = conn.execute("SELECT resource_type FROM config_resources WHERE id = %s", (resource_id,)).fetchone()
         if seed and existing:
             return get_resource(resource_type, resource_id, conn=conn)
         if existing and existing["resource_type"] != resource_type:
             raise HTTPException(409, "对象 ID 已存在。")
         before = get_resource(resource_type, resource_id, private=True, conn=conn) if existing else {}
         merged = {**before, **data}
-        for key in ("id", "created_at", "updated_at"):
+        for key in ("id", "created_time", "updated_time"):
             merged.pop(key, None)
         credentials = {}
         if "config" in merged:
@@ -104,8 +104,8 @@ def save_resource(resource_type, data, actor_id=None, resource_id=None, *, seed=
             if value:
                 credentials[key] = value
         encrypted = cipher().encrypt(json.dumps(credentials).encode()).decode() if credentials else ""
-        conn.execute("""INSERT INTO admin_resources(id,resource_type,data,credentials) VALUES (%s,%s,%s,%s)
-            ON CONFLICT(id) DO UPDATE SET data=EXCLUDED.data,credentials=EXCLUDED.credentials,updated_at=CURRENT_TIMESTAMP""",
+        conn.execute("""INSERT INTO config_resources(id,resource_type,data,credentials) VALUES (%s,%s,%s,%s)
+            ON CONFLICT(id) DO UPDATE SET data=EXCLUDED.data,credentials=EXCLUDED.credentials,updated_time=CURRENT_TIMESTAMP""",
                      (resource_id, resource_type, Jsonb(merged), encrypted))
         after = get_resource(resource_type, resource_id, conn=conn)
         if not seed:

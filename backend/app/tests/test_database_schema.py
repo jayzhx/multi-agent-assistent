@@ -7,30 +7,23 @@ from backend.app.db.database import get_connection
 
 EXPECTED_TABLES = {
     "users",
-    "suppliers",
+    "user_sessions",
+    "config_resources",
+    "knowledge_doc",
+    "knowledge_chunks",
     "products",
     "flight_products",
     "hotel_products",
     "car_products",
-    "trip_products",
     "orders",
     "flight_orders",
-    "flight_order_segments",
-    "flight_order_passengers",
     "hotel_orders",
     "car_orders",
-    "trip_orders",
-    "order_status_history",
-    "supplier_booking_attempts",
-    "user_sessions",
-    "chat_history",
     "pending_actions",
-    "operation_logs",
-    "admin_resources",
-    "admin_documents",
-    "admin_chunks",
-    "admin_audit",
+    "chat_history",
+    "operation_log",
 }
+
 EXPECTED_SCHEMA = "travel"
 
 

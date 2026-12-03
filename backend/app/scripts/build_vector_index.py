@@ -6,13 +6,12 @@ settings = get_settings()
 
 def create_collections():
     # 定义所有可用的集合
-    # FAQ 集合使用外部数据，其余集合依赖 SQLite 数据库
+    # FAQ 集合使用外部数据，其余集合依赖 PostgreSQL 数据库
     collections = [
         ("faq", "faq_collection"),                 # 使用网页外部 FAQ 数据，始终可用
         ("flight_products", "flights_collection"),
         ("hotel_products", "hotels_collection"),
-        ("car_products", "car_rentals_collection"),
-        ("trip_products", "excursions_collection")
+        ("car_products", "car_rentals_collection")
     ]
     
     logger.info(f"向量化程序启动，本次需要处理 {len(collections)} 个集合")
@@ -55,7 +54,7 @@ def create_collections():
             
             # 对依赖数据库的集合输出提示信息
             if table_name != "faq":
-                logger.info(f"💡 提示: {table_name} 集合依赖包含 {table_name} 表的 SQLite 数据库。"
+                logger.info(f"💡 提示: {table_name} 集合依赖包含 {table_name} 表的 PostgreSQL 数据库。"
                            f"如果数据库为空或缺失，将跳过该集合。")
     
     # 汇总报告

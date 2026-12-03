@@ -14,9 +14,8 @@ def main():
         user = conn.execute("SELECT id,roles FROM users WHERE username=%s FOR UPDATE", (args.username,)).fetchone()
         if not user:
             parser.error("该账号不存在，请先注册。")
-        roles = list(dict.fromkeys(user["roles"] + ["admin"]))
-        conn.execute("UPDATE users SET roles=%s,status='active' WHERE id=%s", (roles, user["id"]))
-        audit(conn, user["id"], "bootstrap_admin", "users", user["id"], after={"roles": roles})
+        conn.execute("UPDATE users SET roles=1,status=1 WHERE id=%s", (user["id"],))
+        audit(conn, user["id"], "bootstrap_admin", "users", user["id"], after={"roles": 1, "status": 1})
     print(f"已授予 {args.username} 管理员权限。")
 
 

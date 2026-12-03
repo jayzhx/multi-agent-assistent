@@ -40,28 +40,27 @@ def search_hotels(
         with get_connection() as conn:
             with conn.cursor() as cursor:
                 sql = """
-                    SELECT p.id, p.name, hp.location, hp.price_tier,
-                           hp.default_checkin_date, hp.default_checkout_date,
+                    SELECT p.id, p.name, hp.location, hp.room_type,
+                           hp.checkin_date, hp.checkout_date,
                            EXISTS (
                                SELECT 1
                                FROM hotel_orders detail
                                JOIN orders o ON o.id = detail.order_id
                                WHERE detail.hotel_product_id = p.id
-                                 AND o.status IN ('pending', 'processing', 'confirmed')
+                                 AND o.status IN (1, 2, 3)
                            ) AS booked,
-                           p.base_amount_minor, p.currency
+                           p.price
                     FROM products p
                     JOIN hotel_products hp ON hp.product_id = p.id
                     WHERE p.product_type = 'hotel'
                       AND p.active = TRUE
-                      AND (p.id = %s OR p.external_product_id = %s)
+                      AND p.id = %s
                 """
-                params = [payload_id, f"legacy-hotel-{payload_id}"]
+                params = [payload_id]
                 if location_keyword:
                     sql += " AND hp.location ILIKE %s"
                     params.append(f"%{location_keyword}%")
-                sql += " ORDER BY CASE WHEN p.id = %s THEN 0 ELSE 1 END LIMIT 1"
-                params.append(payload_id)
+                sql += " LIMIT 1"
                 cursor.execute(sql, params)
                 hotel = cursor.fetchone()
         if hotel is None:
@@ -70,12 +69,11 @@ def search_hotels(
             "id": hotel[0],
             "name": hotel[1],
             "location": hotel[2],
-            "price_tier": hotel[3],
+            "room_type": hotel[3],
             "checkin_date": hotel[4],
             "checkout_date": hotel[5],
             "booked": hotel[6],
-            "amount_minor": hotel[7],
-            "currency": hotel[8],
+            "price": float(hotel[7]),
             "chunk": payload["content"],
             "similarity": result.score,
         })
@@ -87,7 +85,7 @@ def search_hotels(
 @tool
 async def book_hotel(hotel_id: int, *, config: RunnableConfig) -> str:
     """根据酒店产品 ID 创建当前用户的正式订单。"""
-    return create_hotel_order(hotel_id, get_passenger_id(config))
+    return create_hotel_order(hotel_id, get_passenger_id(config), idempotency_key=config.get("configurable", {}).get("order_request_id"))
 
 
 @tool

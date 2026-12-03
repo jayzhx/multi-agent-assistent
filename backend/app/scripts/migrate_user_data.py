@@ -39,12 +39,12 @@ def migrate_file(cursor, source_file: Path) -> Dict[str, int]:
     user_profile = data.get("user_profile") or {}
     config = data.get("config") or {}
     user_id = resolve_user_id(cursor, session_id, data)
-    created_at = parse_time(data.get("created_at"))
+    created_time = parse_time(data.get("created_time") or data.get("created_at"))
 
     cursor.execute(
         """
         INSERT INTO user_sessions (
-            session_id, user_id, user_profile, config, created_at
+            session_id, user_id, user_profile, config, created_time
         ) VALUES (%s, %s, %s, %s, %s)
         ON CONFLICT (session_id) DO UPDATE SET
             user_id = COALESCE(user_sessions.user_id, EXCLUDED.user_id),
@@ -57,7 +57,7 @@ def migrate_file(cursor, source_file: Path) -> Dict[str, int]:
                 ELSE user_sessions.config
             END
         """,
-        (session_id, user_id, Jsonb(user_profile), Jsonb(config), created_at),
+        (session_id, user_id, Jsonb(user_profile), Jsonb(config), created_time),
     )
 
     history_count = 0
@@ -65,7 +65,7 @@ def migrate_file(cursor, source_file: Path) -> Dict[str, int]:
         cursor.execute(
             """
             INSERT INTO chat_history (
-                session_id, source_index, user_message, ai_response, created_at
+                session_id, source_index, user_message, ai_response, created_time
             ) VALUES (%s, %s, %s, %s, %s)
             ON CONFLICT (session_id, source_index) DO NOTHING
             """,
@@ -86,8 +86,8 @@ def migrate_file(cursor, source_file: Path) -> Dict[str, int]:
             content = json.dumps(content, ensure_ascii=False, default=str)
         cursor.execute(
             """
-            INSERT INTO operation_logs (
-                session_id, source_index, log_type, title, content, created_at
+            INSERT INTO operation_log (
+                session_id, source_index, log_type, title, content, created_time
             ) VALUES (%s, %s, %s, %s, %s, %s)
             ON CONFLICT (session_id, source_index) DO NOTHING
             """,

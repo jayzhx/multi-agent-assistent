@@ -134,7 +134,7 @@ async def check_mcp(connection_id, actor_id, *, sync=False):
                               "agent_ids": previous.get("agent_ids", []), "enabled": previous.get("enabled", True),
                               "approval_policy": previous.get("approval_policy", "always")}, actor_id, tool_id)
             with get_connection() as conn:
-                conn.execute("""UPDATE admin_resources SET data=jsonb_set(data,'{enabled}','false')
+                conn.execute("""UPDATE config_resources SET data=jsonb_set(data,'{enabled}','false')
                     WHERE resource_type='tools' AND data->>'mcp_id'=%s AND NOT(id=ANY(%s))""", (connection_id, ids))
         status = {"runtime_status": "connected", "last_checked": datetime.now(timezone.utc).isoformat(),
                   "last_error": "", "tool_count": len(discovered)}

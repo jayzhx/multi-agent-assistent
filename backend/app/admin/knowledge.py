@@ -1,6 +1,5 @@
 import io
-import math
-import re
+import logging
 import uuid
 from pathlib import Path
 
@@ -8,15 +7,40 @@ from fastapi import HTTPException
 
 from backend.app.admin.storage import audit, get_resource
 from backend.app.db.database import get_connection
+from backend.app.rag.knowledge_index import get_knowledge_index
 
 MAX_UPLOAD = 20 * 1024 * 1024
+logger = logging.getLogger(__name__)
 
 
 def document_rows(knowledge_id):
     get_resource("knowledge", knowledge_id)
     with get_connection(rows_as_dict=True) as conn:
-        return conn.execute("""SELECT id,knowledge_id,name,file_type,parse_status,index_status,error,chunk_count,updated_at
-            FROM admin_documents WHERE knowledge_id=%s ORDER BY updated_at DESC""", (knowledge_id,)).fetchall()
+        return conn.execute("""SELECT id,knowledge_id,name,city,file_type,parse_status,index_status,error,chunk_count,created_time,updated_time
+            FROM knowledge_doc WHERE knowledge_id=%s ORDER BY updated_time DESC""", (knowledge_id,)).fetchall()
+
+
+def knowledge_detail(knowledge_id):
+    item = get_resource("knowledge", knowledge_id)
+    with get_connection(rows_as_dict=True) as conn:
+        counts = conn.execute("""SELECT count(*) AS document_count,COALESCE(sum(chunk_count),0) AS chunk_count,
+            count(*) FILTER (WHERE index_status='completed') AS indexed_count,
+            count(*) FILTER (WHERE parse_status='failed' OR index_status='failed') AS failed_count
+            FROM knowledge_doc WHERE knowledge_id=%s""", (knowledge_id,)).fetchone()
+    return {**item, **counts}
+
+
+def document_detail(document_id, page=1, page_size=20):
+    with get_connection(rows_as_dict=True) as conn:
+        item = conn.execute("""SELECT id,knowledge_id,name,city,file_type,parse_status,index_status,error,
+            chunk_count,created_time,updated_time FROM knowledge_doc WHERE id=%s""", (document_id,)).fetchone()
+        if not item:
+            raise HTTPException(404, "文档不存在。")
+        total = conn.execute("SELECT count(*) AS count FROM knowledge_chunks WHERE document_id=%s",
+                             (document_id,)).fetchone()["count"]
+        chunks = conn.execute("""SELECT chunk_index,content FROM knowledge_chunks WHERE document_id=%s
+            ORDER BY chunk_index LIMIT %s OFFSET %s""", (document_id, page_size, (page - 1) * page_size)).fetchall()
+    return {"item": item, "chunks": chunks, "pagination": {"total": total, "page": page, "page_size": page_size}}
 
 
 def parse_content(source, suffix):
@@ -33,12 +57,25 @@ def parse_content(source, suffix):
     raise ValueError("仅支持 md、txt、pdf 和 docx。")
 
 
-def index_document(document_id, actor_id):
+def _lock_document(conn, document_id):
+    row = conn.execute("SELECT knowledge_id FROM knowledge_doc WHERE id=%s", (document_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, "文档不存在。")
+    # 统一先锁知识库，再锁文档，使上传、重建和删除按相同顺序执行。
+    conn.execute("SELECT id FROM config_resources WHERE id=%s FOR UPDATE", (row["knowledge_id"],)).fetchone()
+    row = conn.execute("SELECT * FROM knowledge_doc WHERE id=%s FOR UPDATE", (document_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, "文档不存在。")
+    return row
+
+
+def index_document(document_id, actor_id, city=None):
     with get_connection(rows_as_dict=True) as conn:
-        row = conn.execute("SELECT * FROM admin_documents WHERE id=%s FOR UPDATE", (document_id,)).fetchone()
-        if not row:
-            raise HTTPException(404, "文档不存在。")
-        conn.execute("DELETE FROM admin_chunks WHERE document_id=%s", (document_id,))
+        row = _lock_document(conn, document_id)
+        if city is not None:
+            row["city"] = city.strip()
+            conn.execute("UPDATE knowledge_doc SET city=%s WHERE id=%s", (row["city"], document_id))
+        conn.execute("DELETE FROM knowledge_chunks WHERE document_id=%s", (document_id,))
         try:
             content = parse_content(bytes(row["source"]), row["file_type"]).strip().replace("\x00", "")
             if not content:
@@ -46,24 +83,35 @@ def index_document(document_id, actor_id):
             if len(content) > 5_000_000:
                 raise ValueError("解析文本过大，请拆分文档。")
             chunks = [content[index:index + 1000] for index in range(0, len(content), 850)]
-            with conn.cursor() as cursor:
-                cursor.executemany("INSERT INTO admin_chunks(document_id,content,chunk_index) VALUES (%s,%s,%s)",
-                                   [(document_id, chunk, index) for index, chunk in enumerate(chunks)])
-            conn.execute("""UPDATE admin_documents SET parse_status='completed',index_status='completed',
-                chunk_count=%s,error=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=%s""", (len(chunks), document_id))
-            result = "success"
         except Exception as error:
-            # 解析错误持久化，允许管理员修正文档后重试；数据库错误仍由事务处理。
-            conn.execute("""UPDATE admin_documents SET parse_status='failed',index_status='failed',chunk_count=0,
-                error=%s,updated_at=CURRENT_TIMESTAMP WHERE id=%s""", (f"文档解析失败：{type(error).__name__}" if not isinstance(error, ValueError)
+            logger.exception("文档解析失败：%s", document_id)
+            conn.execute("""UPDATE knowledge_doc SET parse_status='failed',index_status='failed',chunk_count=0,
+                error=%s,updated_time=CURRENT_TIMESTAMP WHERE id=%s""", (f"文档解析失败：{type(error).__name__}" if not isinstance(error, ValueError)
                                                                            else str(error), document_id))
             result = "failed"
+        else:
+            # 数据库写入不放进解析异常处理，避免事务失败后继续提交错误状态。
+            with conn.cursor() as cursor:
+                cursor.executemany("INSERT INTO knowledge_chunks(document_id,content,chunk_index) VALUES (%s,%s,%s)",
+                                   [(document_id, chunk, index) for index, chunk in enumerate(chunks)])
+            conn.execute("""UPDATE knowledge_doc SET parse_status='completed',index_status='processing',
+                chunk_count=%s,error=NULL,updated_time=CURRENT_TIMESTAMP WHERE id=%s""", (len(chunks), document_id))
+            try:
+                get_knowledge_index().replace_document(row["knowledge_id"], document_id, row["city"], chunks)
+            except Exception as error:
+                logger.exception("文档向量索引失败：%s", document_id)
+                message = str(error) if isinstance(error, ValueError) else f"向量索引失败（{type(error).__name__}），请检查服务配置后重试。"
+                conn.execute("UPDATE knowledge_doc SET index_status='failed',error=%s WHERE id=%s", (message, document_id))
+                result = "failed"
+            else:
+                conn.execute("UPDATE knowledge_doc SET index_status='completed' WHERE id=%s", (document_id,))
+                result = "success"
         audit(conn, actor_id, "index_document", "documents", document_id, result=result)
-        return conn.execute("""SELECT id,knowledge_id,name,file_type,parse_status,index_status,error,chunk_count,updated_at
-            FROM admin_documents WHERE id=%s""", (document_id,)).fetchone()
+        return conn.execute("""SELECT id,knowledge_id,name,city,file_type,parse_status,index_status,error,chunk_count,created_time,updated_time
+            FROM knowledge_doc WHERE id=%s""", (document_id,)).fetchone()
 
 
-def upload_document(knowledge_id, filename, source, actor_id):
+def upload_document(knowledge_id, filename, source, actor_id, city=""):
     get_resource("knowledge", knowledge_id)
     filename = filename.replace("\\", "/").rsplit("/", 1)[-1]
     suffix = Path(filename).suffix.lower().lstrip(".")
@@ -73,31 +121,90 @@ def upload_document(knowledge_id, filename, source, actor_id):
         raise HTTPException(413, "文件不能为空，且不能超过 20 MB。")
     document_id = uuid.uuid4().hex
     with get_connection() as conn:
-        conn.execute("INSERT INTO admin_documents(id,knowledge_id,name,file_type,source) VALUES (%s,%s,%s,%s,%s)",
-                     (document_id, knowledge_id, filename[:255], suffix, source))
-        audit(conn, actor_id, "upload_document", "documents", document_id, after={"name": filename, "knowledge_id": knowledge_id})
+        conn.execute("INSERT INTO knowledge_doc(id,knowledge_id,name,city,file_type,source) VALUES (%s,%s,%s,%s,%s,%s)",
+                     (document_id, knowledge_id, filename[:255], city.strip(), suffix, source))
+        audit(conn, actor_id, "upload_document", "documents", document_id,
+              after={"name": filename, "knowledge_id": knowledge_id, "city": city.strip()})
     return index_document(document_id, actor_id)
 
 
-def search_chunks(knowledge_ids, query, top_k=5):
+def rebuild_knowledge(knowledge_id, actor_id):
+    items = []
+    for row in document_rows(knowledge_id):
+        try:
+            items.append(index_document(row["id"], actor_id))
+        except HTTPException as error:
+            # 列表快照中的文档可能已被其他管理员删除，继续重建其余文档。
+            if error.status_code != 404:
+                raise
+    return {"items": items, "success": all(item["index_status"] == "completed" for item in items)}
+
+
+def delete_document(document_id, actor_id):
+    with get_connection(rows_as_dict=True) as conn:
+        row = _lock_document(conn, document_id)
+        try:
+            get_knowledge_index().delete_document(row["knowledge_id"], document_id)
+        except Exception as error:
+            logger.exception("删除文档向量失败：%s", document_id)
+            raise HTTPException(503, "向量索引删除失败，文档已保留，请稍后重试。") from error
+        conn.execute("DELETE FROM knowledge_doc WHERE id=%s", (document_id,))
+        audit(conn, actor_id, "delete_document", "documents", document_id)
+
+
+def delete_knowledge_index(knowledge_id):
+    try:
+        get_knowledge_index().delete_knowledge(knowledge_id)
+    except Exception as error:
+        logger.exception("删除知识库向量失败：%s", knowledge_id)
+        raise HTTPException(503, "向量索引删除失败，知识库已保留，请稍后重试。") from error
+
+
+def search_chunks(knowledge_ids, query, top_k=5, city=None):
     if not knowledge_ids:
         return []
-    # 中文采用双字词，英文采用完整词；全文索引用于英文，子串匹配兼容中文。
-    terms = re.findall(r"[a-zA-Z0-9]+|[\u4e00-\u9fff]+", query.lower())
-    tokens = list(dict.fromkeys(token for term in terms for token in
-                  ([term] if len(term) < 3 or term.isascii() else [term] + [term[index:index + 2] for index in range(len(term) - 1)])))[:100]
-    if not tokens:
+    with get_connection(rows_as_dict=True) as conn:
+        documents = conn.execute("""SELECT d.id,d.knowledge_id,d.city,d.index_status,k.data->>'status' AS knowledge_status
+            FROM knowledge_doc d
+            JOIN config_resources k ON k.id=d.knowledge_id
+            WHERE d.knowledge_id=ANY(%s) AND k.resource_type='knowledge'""", (knowledge_ids,)).fetchall()
+    city = city.strip() if city else ""
+    # 先识别绑定资料的城市，再判断可用性，避免目标城市停用或索引失败时串到其他城市。
+    cities = [city] if city else list(dict.fromkeys(row["city"] for row in documents if row["city"] and
+               (row["city"] in query or (row["city"].endswith("市") and row["city"][:-1] in query))))
+    documents = [row for row in documents if row["knowledge_status"] == "active" and row["index_status"] == "completed"
+                 and (not cities or row["city"] in cities)]
+    if not documents:
+        return []
+    allowed_ids = list(dict.fromkeys(row["knowledge_id"] for row in documents))
+    document_ids = [row["id"] for row in documents]
+    try:
+        hits = get_knowledge_index().search(query, allowed_ids, cities=cities, document_ids=document_ids, limit=top_k)
+    except Exception as error:
+        logger.exception("知识库向量检索失败")
+        raise HTTPException(503, "知识库向量检索暂时不可用，请稍后重试。") from error
+    if not hits:
+        return []
+    hit_keys = [(hit.payload.get("document_id"), hit.payload.get("chunk_index")) for hit in hits if hit.payload and
+                isinstance(hit.payload.get("document_id"), str) and isinstance(hit.payload.get("chunk_index"), int)]
+    if not hit_keys:
         return []
     with get_connection(rows_as_dict=True) as conn:
-        rows = conn.execute("""SELECT c.content,c.chunk_index,d.name AS document_name,d.id AS document_id,d.knowledge_id,
-            (SELECT sum((length(lower(c.content))-length(replace(lower(c.content),term,'')))::float / greatest(length(term),1))
-             FROM unnest(%s::text[]) term) AS score
-            FROM admin_chunks c JOIN admin_documents d ON d.id=c.document_id
-            JOIN admin_resources k ON k.id=d.knowledge_id
-            WHERE d.knowledge_id=ANY(%s) AND k.data->>'status'='active' AND d.index_status='completed'
-            AND (lower(c.content) LIKE ANY(%s) OR to_tsvector('simple', c.content) @@ plainto_tsquery('simple', %s))
-            ORDER BY score DESC,d.id,c.chunk_index LIMIT %s""",
-            (tokens, knowledge_ids, [f"%{token}%" for token in tokens], query, top_k)).fetchall()
-    for row in rows:
-        row["score"] = round(1 - math.exp(-float(row["score"] or 0) / 5), 4)
-    return rows
+        rows = conn.execute("""SELECT c.content,c.chunk_index,d.name AS document_name,d.id AS document_id,d.knowledge_id,d.city
+            FROM knowledge_chunks c JOIN knowledge_doc d ON d.id=c.document_id
+            JOIN unnest(%s::text[],%s::integer[]) AS h(document_id,chunk_index)
+                ON h.document_id=c.document_id AND h.chunk_index=c.chunk_index
+            JOIN config_resources k ON k.id=d.knowledge_id
+            WHERE d.id=ANY(%s) AND d.knowledge_id=ANY(%s) AND k.resource_type='knowledge'
+            AND k.data->>'status'='active' AND d.index_status='completed'""",
+            ([key[0] for key in hit_keys], [key[1] for key in hit_keys], document_ids, allowed_ids)).fetchall()
+    chunks = {(row["document_id"], row["chunk_index"]): row for row in rows}
+    results = []
+    for hit in hits:
+        payload = hit.payload or {}
+        row = chunks.get((payload.get("document_id"), payload.get("chunk_index")))
+        # 返回数据库中的现行名称及正文，丢弃未提交、已删除或重建前的旧向量。
+        if row and row["knowledge_id"] == payload.get("knowledge_id") and row["city"] == payload.get("city") \
+                and row["content"] == payload.get("content") and (not cities or row["city"] in cities):
+            results.append({**row, "score": round(float(hit.score), 4)})
+    return results

@@ -31,6 +31,7 @@ class Config:
     EMBEDDING_API_KEY: str = environ.get("EMBEDDING_API_KEY", environ.get("OPENAI_API_KEY", ""))
     EMBEDDING_BASE_URL: str = environ.get("EMBEDDING_BASE_URL", environ.get("OPENAI_BASE_URL", ""))
     EMBEDDING_MODEL: str = environ.get("EMBEDDING_MODEL", "text-embedding-3-small")
+    KNOWLEDGE_EMBEDDING_MODEL: str = environ.get("KNOWLEDGE_EMBEDDING_MODEL") or EMBEDDING_MODEL
 
     DATA_PATH: str = environ.get("DATA_PATH", "backend/app/data/sample")
     LOG_LEVEL: str = environ.get("LOG_LEVEL", "DEBUG")
@@ -43,6 +44,7 @@ class Config:
     FRONTEND_ORIGINS: str = environ.get("FRONTEND_ORIGINS", "")
     QDRANT_URL: str = environ.get("QDRANT_URL", "http://localhost:6333")
     QDRANT_KEY: str = environ.get("QDRANT_KEY", "")
+    QDRANT_KNOWLEDGE_COLLECTION: str = environ.get("QDRANT_KNOWLEDGE_COLLECTION", "knowledge_documents")
     RECREATE_COLLECTIONS: bool = environ.get("RECREATE_COLLECTIONS", "False")
     LIMIT_ROWS: int = environ.get("LIMIT_ROWS", "100")
 

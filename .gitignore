@@ -83,6 +83,9 @@ node_modules/
 /.playwright-mcp/
 /output/
 
+# 本地数据库验证、页面预览及生成产物
+/outputs/
+
 # 已迁移的本地会话备份
 /backend/app/data/legacy_user_data/
 

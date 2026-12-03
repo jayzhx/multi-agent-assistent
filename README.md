@@ -20,13 +20,15 @@
 
 ## 管理员后台
 
-管理员后台入口：`http://localhost:3001/admin`。管理员业务代码位于 `backend/app/admin`，首次启动自动建立管理表并注册现有工具、智能体和环境中的模型配置。使用已有账号登录；通过本地命令授权：
+管理员后台入口：`http://localhost:3001/admin`。管理员业务代码位于 `backend/app/admin`，首次启动使用统一 PostgreSQL 脚本初始化当前结构并注册现有工具、智能体和环境中的模型配置。使用已有账号登录；通过本地命令授权：
 
 ```powershell
 .\.venv\Scripts\python.exe -m backend.app.admin.bootstrap --username 你的用户名
 ```
 
 完整管理接口与联调记录见 [docs/admin-integration.md](docs/admin-integration.md)。
+
+知识库文档上传后会自动解析、分块并同步至共享 Qdrant 集合 `knowledge_documents`（可用 `QDRANT_KNOWLEDGE_COLLECTION` 修改）。各城市通过文档元数据 `city` 和稳定的 `knowledge_id` 隔离，无需为每个城市创建集合，名称只用于展示。上传时填写城市，旧文档可在管理页面“保存城市并重建”，也支持重建整个知识库；删除文档和知识库会同步删除对应向量。已有数据库升级脚本为 `backend/app/migrations/002_knowledge_vectors.sql`。
 
 ## 飞书审批配置
 
@@ -56,17 +58,32 @@ FEISHU_ENABLED=true
 ## 订单接口
 
 - `GET /orders`：按 `status`、`order_type`、`page`、`page_size` 筛选分页。
-- `GET /orders/{order_id}`：读取当前用户的订单业务明细和状态历史。
+- `GET /orders/{order_id}`：读取当前用户的公共订单及航班、酒店或租车明细。
 - `POST /orders/{order_id}/cancel-request`：创建取消审批。
 - `POST /orders/{order_id}/update-request`：创建改期或改签审批。
-- `POST /orders/{order_id}/retry-request`：为供应商下单失败的订单创建重试审批。
+- `POST /orders/{order_id}/retry-request`：保留兼容入口，当前缺少供应商能力，返回不支持重试。
 
-## 供应商适配器
+## 当前数据库约定
 
-订单通过供应商代码选择适配器，接口边界位于 `backend/app/integrations/supplier_gateway.py`。当前供应商和产品均由 PostgreSQL 管理，使用 `DB_*` 供应商代码，确认号使用 `DB-*` 前缀。
+运行时以 PostgreSQL 的 `travel` schema 为准，共 16 张业务表。统一初始化脚本为 `backend/app/migrations/init_postgresql.sql`；`admin/schema.sql` 不再创建旧版管理表。旧 SQLite 和历史迁移脚本仅供参考，不用于当前库初始化。
 
-`products.base_amount_minor` 和 `products.currency` 是价格的唯一来源；价格为 0、产品停用或库存已被其他用户预订时会拒绝下单。每次供应商操作会写入 `supplier_booking_attempts`：
+- 用户：`password` 保存密码哈希，`status` 为 1 启用、2 禁用，`roles` 为 1 管理员、2 普通用户。新注册账号显式启用；数据库默认禁用保持不变。工具内部用户标识由用户编号派生，不再依赖用户表的乘机人字段。
+- 产品和订单金额：`products.price`、`orders.total_amount`、明细 `unit_price/total_amount` 均直接保存元。改价不覆盖已有订单的单价快照。
+- 订单：仅支持 `flight/hotel/car`，状态 1 待审批、2 预订中、3 已确认、4 已取消、5 失败。同一次审批重复执行复用请求标识；重新购买使用新的请求标识。
+- 本地航班订单确认不代表出票，真实票务状态以 `flight_orders.ticket_status` 为准；已出票订单需在实际出票渠道办理改签、退票。
+- 配置和知识库：`config_resources`、`knowledge_doc`、`knowledge_chunks`；运行与审计日志统一为 `operation_log`，审计快照存入 `details`。
+- 时间：统一使用 `created_time/updated_time/confirmed_time/cancelled_time/resolved_time`，服务起止时间保留 `service_start_at/service_end_at`。
 
-- 下单失败：订单由 `processing` 转为 `failed`，可审批后重试。
-- 取消或改期失败：保留订单原状态和原明细。
-- 成功：保存真实供应商确认号和响应摘要。
+当前数据库已移除供应商、行程产品、订单状态历史和供应商执行记录表，因此不创建这些旧表，也不生成供应商确认号。行程助手保留咨询入口，暂不支持行程预订。
+
+## 回归验证
+
+后端测试通过临时数据库隔离业务数据，结束后自动清理；执行账号需要创建数据库权限：
+
+```powershell
+.\.venv\Scripts\python.exe -m backend.app.scripts.run_tests
+```
+
+也可在命令后指定测试模块，例如 `backend.app.tests.test_order_flow`。不要直接在现有业务库运行会创建、修改数据的集成测试。
+
+前端在 `frontend` 下执行 `npm run typecheck`、`npm test` 和 `npm run build`。

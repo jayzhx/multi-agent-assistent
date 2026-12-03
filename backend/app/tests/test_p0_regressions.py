@@ -1,4 +1,5 @@
 import unittest
+import hashlib
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -199,7 +200,10 @@ class ApprovalRegressionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result, "酒店预订成功：酒店 1 预订成功。")
         tool_invoke.assert_awaited_once_with(
             {"hotel_id": 1},
-            config={"configurable": self.session_data["config"]},
+            config={"configurable": {
+                **self.session_data["config"],
+                "order_request_id": hashlib.sha256(b"test-session::call-book-hotel").hexdigest(),
+            }},
         )
         resolve_pending_action.assert_called_once_with(
             "test-session",

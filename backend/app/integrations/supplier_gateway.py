@@ -1,8 +1,6 @@
 from dataclasses import dataclass
 from typing import Any, Dict, Protocol
 
-from backend.app.db.database import get_connection
-
 
 @dataclass
 class SupplierResult:
@@ -22,42 +20,16 @@ class SupplierGateway(Protocol):
 
 
 class DatabaseSupplierGateway:
-    """使用 PostgreSQL 产品数据完成本地供应商操作。"""
+    """旧本地适配器只保留兼容入口，不生成虚构的供应商确认号。"""
 
     def book(self, request: Dict[str, Any]) -> SupplierResult:
-        with get_connection() as conn:
-            with conn.cursor() as cursor:
-                cursor.execute(
-                    """
-                    SELECT active, base_amount_minor
-                    FROM products
-                    WHERE id = %s
-                    """,
-                    (request["product_id"],),
-                )
-                product = cursor.fetchone()
-        if product is None or not product[0]:
-            raise ValueError("供应商产品不存在或已停用。")
-        if product[1] <= 0:
-            raise ValueError("供应商产品价格尚未配置。")
-
-        order_type = str(request["order_type"]).upper()
-        order_suffix = str(request["order_no"]).rsplit("-", maxsplit=1)[-1]
-        confirmation_no = f"DB-{order_type}-{order_suffix}"
-        return SupplierResult(
-            confirmation_no=confirmation_no,
-            payload={
-                "status": "confirmed",
-                "provider": "postgresql",
-                "confirmation_no": confirmation_no,
-            },
-        )
+        raise RuntimeError("当前数据库未配置供应商接口，无法执行供应商下单。")
 
     def update(self, request: Dict[str, Any]) -> Dict[str, Any]:
-        return {"status": "updated", "provider": "postgresql"}
+        raise RuntimeError("当前数据库未配置供应商接口，无法执行供应商改订。")
 
     def cancel(self, request: Dict[str, Any]) -> Dict[str, Any]:
-        return {"status": "cancelled", "provider": "postgresql"}
+        raise RuntimeError("当前数据库未配置供应商接口，无法执行供应商取消。")
 
 
 gateways: Dict[str, SupplierGateway] = {}

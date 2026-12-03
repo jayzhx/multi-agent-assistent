@@ -16,8 +16,10 @@ API 继续通过前端同源 `/api` 代理访问。下表路径为后端路径�
 | --- | --- |
 | 权限与概览 | `GET /admin/me`、`GET /admin/overview` |
 | 知识库 | `GET/POST /admin/knowledge`、`GET/PUT/DELETE /admin/knowledge/{id}` |
-| 文档 | `GET/POST /admin/knowledge/{id}/documents`、`POST /admin/documents/{id}/retry`、`DELETE /admin/documents/{id}` |
-| 检索 | `POST /admin/knowledge/{id}/search`，请求 `{ "query": "退款", "top_k": 5 }` |
+| 产品导入 | `POST /admin/products/import?filename=products.xlsx&dry_run=true`；二进制上传，默认只预校验，显式 `dry_run=false` 后整批入库；详见 [产品导入设计](product-import.md) |
+| 文档 | `GET/POST /admin/knowledge/{id}/documents`、`GET /admin/documents/{id}`、`POST /admin/documents/{id}/retry`、`DELETE /admin/documents/{id}` |
+| 检索 | `POST /admin/knowledge/{id}/search`，请求 `{ "query": "景点推荐", "top_k": 5, "city": "上海" }` |
+| 重建 | `POST /admin/knowledge/{id}/rebuild`，重新解析该库全部原文件并重建向量，返回各文档状态及 `success` |
 | 用户 | `GET /admin/users`、`GET/PUT /admin/users/{id}`，详情包含关联订单 |
 | 订单 | `GET /admin/orders`、`GET /admin/orders/{id}`、`POST /admin/orders/{id}/cancel-request`、`update-request`、`retry-request` |
 | 工具 | `GET /admin/tools`、`GET/PUT /admin/tools/{id}`、`POST /admin/tools/{id}/test`、`GET /admin/tools/{id}/logs` |
@@ -30,7 +32,17 @@ API 继续通过前端同源 `/api` 代理访问。下表路径为后端路径�
 
 单个管理对象返回 `{ item }`。PUT 允许部分更新；绑定 ID 为数组。内置工具的参数结构只读，内置工具及智能体由代码注册；MCP 工具由同步发现注册。
 
-文档上传采用原始二进制请求体，文件名通过 `?filename=policy.md` 传递，`Content-Type: application/octet-stream`，最大 20 MB。支持 md/txt/pdf/docx；解析错误会持久化并在页面显示，支持重试和删除。数据库保存原文件、文本块及索引状态。知识库采用 PostgreSQL 文本分块检索，中文关键词兼容匹配；评分不是向量相似度，原有 FAQ 向量检索保留。
+知识库详情包含 `document_count`、`indexed_count`、`failed_count`、`chunk_count` 统计。文档详情返回 `{ item, chunks, pagination }`，`chunks` 包含按 `chunk_index` 排序的正文，支持 `page`、`page_size` 分页，不返回原始文件二进制。检索问题会先去除首尾空白，纯空白问题返回 422。
+
+知识库管理页通过弹窗新建及查看详情，详情内保留配置、文档、检索测试和智能体绑定栏目；支持分块预览，上传、重建和删除后同步刷新文档数，保留列表筛选。处理文件时禁用关闭和栏目切换，关闭或切换栏目时沿用未保存草稿确认。
+
+文档上传采用原始二进制请求体，文件名和城市通过 `?filename=guide.md&city=上海` 传递，`Content-Type: application/octet-stream`，最大 20 MB。支持 md/txt/pdf/docx。PostgreSQL 保存原文件、城市、文本块及解析/向量索引状态；解析与向量化错误分别持久化，失败文档不会进入检索。`POST /admin/documents/{id}/retry?city=上海` 可补充或修正城市并重建单份文档；不传 `city` 保留原值，传空字符串清空。
+
+上传文档使用一个共享 Qdrant collection，默认 `knowledge_documents`，可通过 `QDRANT_KNOWLEDGE_COLLECTION` 配置；原有 FAQ、航班、酒店、租车集合保持独立。向量 payload 包含稳定的 `knowledge_id`、`document_id`、`city`、`chunk_index` 和正文，名称从 PostgreSQL 读取展示，不作为集合名或隔离键。上传和重建会同步替换对应文档的向量，重建不清空共享集合；删除文档或知识库会先删除其向量，向量删除失败返回 503 并保留数据库记录以便重试。
+
+检索返回 `index_type: "qdrant"`，评分为向量相似度。检索前限制已启用的知识库和索引成功的文档，再叠加精确城市过滤；返回前回查数据库，排除陈旧向量。`city` 可选，留空时从本次问题中匹配已绑定资料的城市名，提及多个城市时检索这些城市。城市名不会从文件名自动推断；未填写城市的文档不参与指定城市的检索。城市名称请统一填写，例如均使用“上海”。
+
+已有数据库可执行 `backend/app/migrations/002_knowledge_vectors.sql` 添加城市字段；统一初始化脚本也包含该幂等升级。历史 PostgreSQL 文档需要通过单文档重试或整库重建补充向量。向量使用 `.env`/`.env.local` 中的 `EMBEDDING_*`、`QDRANT_*` 配置；可用 `KNOWLEDGE_EMBEDDING_MODEL` 单独指定上传知识库的文本向量模型，留空时复用 `EMBEDDING_MODEL`，无需修改原有 FAQ 和商品集合的模型。首次上传自动创建文档集合与元数据索引，无需手工为城市创建 collection。集合投入使用后请保持向量模型不变；更换模型时应使用新的 `QDRANT_KNOWLEDGE_COLLECTION` 并重建全部文档，避免混用向量空间。
 
 ## 权限与执行约束
 
@@ -53,11 +65,12 @@ MCP 使用本地 HTTP 协议服务验证初始化、发现同步和运行时调�
 
 验证命令：
 
-最终结果：后端 71 项测试通过，前端 8 项测试通过，Next.js 生产构建通过。最终服务的权限、概览和八个模块查询接口均通过同源 HTTP 检查；普通账号登录成功且管理访问返回 403。数据库核对保留原有 10 个用户与 10 笔订单，临时测试账号和知识库均为 0。
+此前联调结果：后端 71 项测试通过，前端 8 项测试通过，Next.js 生产构建通过。最终服务的权限、概览和八个模块查询接口均通过同源 HTTP 检查；普通账号登录成功且管理访问返回 403。数据库核对保留原有 10 个用户与 10 笔订单，临时测试账号和知识库均为 0。
 
 ```powershell
-.\.venv\Scripts\python.exe -m unittest discover -s backend/app/tests
+.\.venv\Scripts\python.exe -m backend.app.scripts.run_tests
 cd frontend
+npm run typecheck
 npm test
 npm run build
 ```

@@ -19,7 +19,7 @@ def get_user_id(config: RunnableConfig) -> int:
 
 @tool
 def fetch_user_orders(
-    status: Optional[str] = None,
+    status: Optional[int] = None,
     order_type: Optional[str] = None,
     *,
     config: RunnableConfig,
@@ -37,13 +37,13 @@ def fetch_user_orders(
 
 @tool
 def fetch_order_detail(order_id: int, *, config: RunnableConfig) -> Dict:
-    """从 PostgreSQL 查询当前用户指定订单的业务明细和状态历史。"""
+    """从 PostgreSQL 查询当前用户指定订单的业务明细。"""
     return get_order_detail(get_user_id(config), order_id)
 
 
 @tool
 async def retry_order_booking(order_id: int, *, config: RunnableConfig) -> str:
-    """重试当前用户失败的正式订单供应商下单。"""
+    """说明当前本地订单暂不支持供应商下单重试。"""
     passenger_id = config.get("configurable", {}).get("passenger_id")
     if not passenger_id:
         raise ValueError("未配置乘机人 ID。")

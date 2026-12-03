@@ -18,8 +18,6 @@ def init_database() -> None:
     with get_connection() as conn:
         with conn.cursor() as cursor:
             cursor.execute(schema_sql, prepare=False)
-    from backend.app.admin.storage import initialize_schema
-    initialize_schema()
     print("PostgreSQL 数据库结构初始化成功。")
 
 
@@ -27,29 +25,21 @@ def verify_database() -> bool:
     """验证项目需要的核心数据表。"""
     expected_tables = {
         "users",
-        "suppliers",
+        "user_sessions",
+        "config_resources",
+        "knowledge_doc",
+        "knowledge_chunks",
         "products",
         "flight_products",
         "hotel_products",
         "car_products",
-        "trip_products",
         "orders",
-        "hotel_orders",
         "flight_orders",
-        "flight_order_segments",
-        "flight_order_passengers",
+        "hotel_orders",
         "car_orders",
-        "trip_orders",
-        "order_status_history",
-        "supplier_booking_attempts",
-        "user_sessions",
-        "chat_history",
         "pending_actions",
-        "operation_logs",
-        "admin_resources",
-        "admin_documents",
-        "admin_chunks",
-        "admin_audit",
+        "chat_history",
+        "operation_log",
     }
 
     with get_connection() as conn:

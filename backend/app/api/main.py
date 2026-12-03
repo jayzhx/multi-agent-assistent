@@ -1,10 +1,11 @@
-from fastapi import FastAPI, Request, Depends, HTTPException
+from fastapi import FastAPI, Request, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from datetime import datetime
 import uuid
 import asyncio
 import json
+from typing import Literal
 
 from backend.app.services.chat_service import (
     process_user_decision,
@@ -56,7 +57,7 @@ from backend.app.integrations.feishu.event_service import (
     apply_feishu_status,
 )
 
-# Load environment variables
+# 加载环境变量
 settings = get_settings()
 
 app = FastAPI()
@@ -91,9 +92,9 @@ def build_public_user(user: dict) -> dict:
         "id": user["id"],
         "username": user["username"],
         "passenger_id": user["passenger_id"],
-        "created_at": user["created_at"],
-        "roles": user.get("roles", ["user"]),
-        "status": user.get("status", "active"),
+        "created_time": user["created_time"],
+        "roles": user["roles"],
+        "status": user["status"],
     }
 
 
@@ -201,7 +202,6 @@ async def register(register_payload: RegisterPayload):
         current_user = create_user(
             register_payload.username,
             register_payload.password,
-            register_payload.passenger_id,
         )
     except ValueError as error:
         return JSONResponse(content={"error": str(error)}, status_code=400)
@@ -460,8 +460,8 @@ async def get_operation_log_endpoint(session_data: dict = Depends(get_session_da
 
 @app.get("/orders")
 async def get_orders_endpoint(
-    status: str | None = None,
-    order_type: str | None = None,
+    status: int | None = Query(None, ge=1, le=5),
+    order_type: Literal["flight", "hotel", "car"] | None = None,
     page: int = 1,
     page_size: int = 10,
     current_user: dict = Depends(get_current_user),
@@ -504,11 +504,12 @@ async def request_order_cancellation(
         order = get_order_detail(session_data["user"]["id"], order_id)
     except ValueError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
+    if order["status"] not in (1, 2, 3):
+        raise HTTPException(status_code=400, detail="当前订单状态不可申请取消。")
     tool_names = {
         "flight": "cancel_ticket",
         "hotel": "cancel_hotel",
         "car": "cancel_car_rental",
-        "trip": "cancel_excursion",
     }
     action = {
         "tool_calls": [{
@@ -534,6 +535,8 @@ async def request_order_update(
         raise HTTPException(status_code=404, detail=str(error)) from error
 
     order_type = order["order_type"]
+    if order["status"] != 3:
+        raise HTTPException(status_code=400, detail="只有已确认订单可以申请修改。")
     if order_type == "flight":
         if payload.new_flight_id is None:
             raise HTTPException(status_code=400, detail="航班改签需要 new_flight_id。")
@@ -558,14 +561,7 @@ async def request_order_update(
             "end_date": payload.end_date.isoformat(),
         }
     else:
-        if payload.start_date is None:
-            raise HTTPException(status_code=400, detail="行程修改需要出行日期。")
-        tool_name = "update_excursion"
-        args = {
-            "order_id": order_id,
-            "visit_date": payload.start_date.isoformat(),
-            "participant_count": payload.participant_count,
-        }
+        raise HTTPException(status_code=400, detail="当前不支持该订单类型。")
 
     action = {
         "tool_calls": [{
@@ -583,22 +579,14 @@ async def request_order_retry(
     order_id: int,
     session_data: dict = Depends(get_session_data),
 ):
-    """为失败订单创建供应商下单重试审批。"""
+    """拒绝当前数据库不支持的供应商重试。"""
     try:
         order = get_order_detail(session_data["user"]["id"], order_id)
     except ValueError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
-    if order["status"] != "failed":
+    if order["status"] != 5:
         raise HTTPException(status_code=400, detail="只有失败订单可以重试。")
-    action = {
-        "tool_calls": [{
-            "id": f"order-retry-{uuid.uuid4().hex}",
-            "name": "retry_order_booking",
-            "args": {"order_id": order_id},
-        }],
-        "timestamp": datetime.now().timestamp(),
-    }
-    return JSONResponse(content=await create_pending_approval(session_data["session_id"], action))
+    raise HTTPException(status_code=400, detail="当前未配置供应商下单能力，暂不支持重试。")
 
 
 @app.get("/feishu/config-status")

@@ -5,6 +5,7 @@
 """
 
 import asyncio
+import hashlib
 from typing import Dict, Any, List, Union, Callable, Awaitable
 from langchain_core.messages import ToolMessage, HumanMessage, AIMessage
 from backend.app.agents.graph import multi_agentic_graph
@@ -468,9 +469,14 @@ async def process_user_decision(session_data: Dict[str, Any], decision: str) -> 
         if normalized_decision == "approve":
             # 对于批准操作，直接执行工具
             # 这里采用简化实现，实际项目中可以执行真实工具并返回结果
-            for tool_call in tool_calls:
+            for index, tool_call in enumerate(tool_calls):
                 tool_name = tool_call["name"]
                 tool_args = tool_call["args"]
+                # 同一次审批重试复用请求标识，不影响用户再次购买相同产品。
+                request_key = f"{session_data['session_id']}:{pending_action.get('request_id', '')}:{tool_call.get('id', index)}"
+                langgraph_config = {"configurable": {
+                    **config, "order_request_id": hashlib.sha256(request_key.encode()).hexdigest(),
+                }}
                 result = None
                 
                 # 导入并执行对应工具

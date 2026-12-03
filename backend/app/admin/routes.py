@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from psycopg.types.json import Jsonb
 from pydantic import ValidationError
 
-from backend.app.admin import knowledge
+from backend.app.admin import knowledge, products
 from backend.app.admin.catalog import WRITE_TOOLS, builtin_tools
 from backend.app.admin.connections import check_mcp, check_setting, mcp_rpc
 from backend.app.admin.schemas import AgentConfig, Knowledge, Mcp, Search, Setting, ToolConfig, ToolTest, UserUpdate
@@ -20,7 +20,7 @@ def require_admin(request: Request):
     user = get_user_from_token(request.cookies.get("auth_token"))
     if not user:
         raise HTTPException(401, "请先登录。")
-    if "admin" not in user.get("roles", []):
+    if user.get("roles") != 1:
         raise HTTPException(403, "需要管理员权限。")
     return user
 
@@ -37,9 +37,9 @@ def current_admin(user=Depends(require_admin)):
 def overview():
     with get_connection(rows_as_dict=True) as conn:
         counts = {name: conn.execute(f"SELECT count(*) AS count FROM {name}").fetchone()["count"]
-                  for name in ("users", "orders", "admin_documents")}
+                  for name in ("users", "orders", "knowledge_doc")}
         counts.update({row["resource_type"]: row["count"] for row in conn.execute(
-            "SELECT resource_type,count(*) FROM admin_resources GROUP BY resource_type").fetchall()})
+            "SELECT resource_type,count(*) FROM config_resources GROUP BY resource_type").fetchall()})
     return {"counts": counts}
 
 
@@ -106,33 +106,34 @@ def sync_bindings(resource_type, resource_id, item):
     with get_connection(rows_as_dict=True) as conn:
         if resource_type in ("knowledge", "tools"):
             field = "knowledge_base_ids" if resource_type == "knowledge" else "tool_ids"
-            for row in conn.execute("SELECT id,data FROM admin_resources WHERE resource_type='agents' FOR UPDATE").fetchall():
+            for row in conn.execute("SELECT id,data FROM config_resources WHERE resource_type='agents' FOR UPDATE").fetchall():
                 ids = [value for value in row["data"].get(field, []) if value != resource_id]
                 if row["id"] in item["agent_ids"]:
                     ids.append(resource_id)
-                conn.execute("UPDATE admin_resources SET data=jsonb_set(data,%s,%s) WHERE id=%s", ([field], Jsonb(ids), row["id"]))
+                conn.execute("UPDATE config_resources SET data=jsonb_set(data,%s,%s) WHERE id=%s", ([field], Jsonb(ids), row["id"]))
         elif resource_type == "agents":
             for target_type, field in (("knowledge", "knowledge_base_ids"), ("tools", "tool_ids")):
-                for row in conn.execute("SELECT id,data FROM admin_resources WHERE resource_type=%s FOR UPDATE", (target_type,)).fetchall():
+                for row in conn.execute("SELECT id,data FROM config_resources WHERE resource_type=%s FOR UPDATE", (target_type,)).fetchall():
                     ids = [value for value in row["data"].get("agent_ids", []) if value != resource_id]
                     if row["id"] in item[field]:
                         ids.append(resource_id)
-                    conn.execute("UPDATE admin_resources SET data=jsonb_set(data,'{agent_ids}',%s) WHERE id=%s", (Jsonb(ids), row["id"]))
+                    conn.execute("UPDATE config_resources SET data=jsonb_set(data,'{agent_ids}',%s) WHERE id=%s", (Jsonb(ids), row["id"]))
 
 
 @router.get("/users")
-def list_users(q: str = "", status: str = "", role: str = "", page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100)):
+def list_users(q: str = "", status: int | None = None, role: int | None = None,
+               page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100)):
     with get_connection(rows_as_dict=True) as conn:
-        rows = conn.execute("""SELECT id,username,passenger_id,status,roles,created_at FROM users
-            WHERE (username ILIKE %s OR passenger_id ILIKE %s) AND (%s='' OR status=%s)
-            AND (%s='' OR %s=ANY(roles)) ORDER BY id DESC""", (f"%{q}%", f"%{q}%", status, status, role, role)).fetchall()
+        rows = conn.execute("""SELECT id,username,status,roles,created_time FROM users
+            WHERE username ILIKE %s AND (%s::smallint IS NULL OR status=%s)
+            AND (%s::smallint IS NULL OR roles=%s) ORDER BY id DESC""", (f"%{q}%", status, status, role, role)).fetchall()
     return paginate(rows, page, page_size)
 
 
 @router.get("/users/{user_id}")
 def user_detail(user_id: int):
     with get_connection(rows_as_dict=True) as conn:
-        user = conn.execute("SELECT id,username,passenger_id,status,roles,created_at FROM users WHERE id=%s", (user_id,)).fetchone()
+        user = conn.execute("SELECT id,username,status,roles,created_time FROM users WHERE id=%s", (user_id,)).fetchone()
         if not user:
             raise HTTPException(404, "用户不存在。")
     return {"item": user, "orders": list_orders(user_id=user_id, page=1, page_size=100)["items"]}
@@ -140,15 +141,15 @@ def user_detail(user_id: int):
 
 @router.put("/users/{user_id}")
 def update_user(user_id: int, payload: UserUpdate, actor=Depends(require_admin)):
-    if user_id == actor["id"] and (payload.status == "disabled" or (payload.roles is not None and "admin" not in payload.roles)):
+    if user_id == actor["id"] and (payload.status == 2 or (payload.roles is not None and payload.roles != 1)):
         raise HTTPException(400, "不能停用当前管理员或移除自身管理员权限。")
     with get_connection(rows_as_dict=True) as conn:
         conn.execute("SELECT pg_advisory_xact_lock(724191)")
-        before = conn.execute("SELECT id,username,passenger_id,status,roles,created_at FROM users WHERE id=%s FOR UPDATE", (user_id,)).fetchone()
+        before = conn.execute("SELECT id,username,status,roles,created_time FROM users WHERE id=%s FOR UPDATE", (user_id,)).fetchone()
         if not before:
             raise HTTPException(404, "用户不存在。")
         status = payload.status or before["status"]
-        roles = list(dict.fromkeys(payload.roles)) if payload.roles is not None else before["roles"]
+        roles = payload.roles if payload.roles is not None else before["roles"]
         conn.execute("UPDATE users SET status=%s,roles=%s WHERE id=%s", (status, roles, user_id))
         after = {**before, "status": status, "roles": roles}
         audit(conn, actor["id"], "update_user", "users", user_id, before=before, after=after, summary=payload.reason)
@@ -156,7 +157,7 @@ def update_user(user_id: int, payload: UserUpdate, actor=Depends(require_admin))
 
 
 @router.get("/orders")
-def list_orders(q: str = "", user_id: int | None = None, order_type: str = "", status: str = "",
+def list_orders(q: str = "", user_id: int | None = None, order_type: str = "", status: int | None = None,
                 date_from: date | None = None, date_to: date | None = None,
                 page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100)):
     if date_from and date_to and date_from > date_to:
@@ -164,21 +165,22 @@ def list_orders(q: str = "", user_id: int | None = None, order_type: str = "", s
     with get_connection(rows_as_dict=True) as conn:
         rows = conn.execute("""SELECT o.*,u.username FROM orders o JOIN users u ON u.id=o.user_id
             WHERE (o.order_no ILIKE %s OR o.id::text=%s) AND (%s::bigint IS NULL OR o.user_id=%s)
-            AND (%s='' OR o.order_type=%s) AND (%s='' OR o.status=%s)
-            AND (%s::date IS NULL OR o.created_at >= %s::date AT TIME ZONE 'Asia/Shanghai')
-            AND (%s::date IS NULL OR o.created_at < (%s::date + 1) AT TIME ZONE 'Asia/Shanghai')
-            ORDER BY o.created_at DESC,o.id DESC""",
+            AND (%s='' OR o.order_type=%s) AND (%s::smallint IS NULL OR o.status=%s)
+            AND (%s::date IS NULL OR o.created_time >= %s::date AT TIME ZONE 'Asia/Shanghai')
+            AND (%s::date IS NULL OR o.created_time < (%s::date + 1) AT TIME ZONE 'Asia/Shanghai')
+            ORDER BY o.created_time DESC,o.id DESC""",
             (f"%{q}%", q, user_id, user_id, order_type, order_type, status, status, date_from, date_from, date_to, date_to)).fetchall()
     return paginate(rows, page, page_size)
 
 
 def order_owner(order_id):
     with get_connection(rows_as_dict=True) as conn:
-        owner = conn.execute("""SELECT u.id,u.username,u.passenger_id,u.created_at FROM users u
+        owner = conn.execute("""SELECT u.id,u.username,u.status,u.roles,u.created_time FROM users u
             JOIN orders o ON o.user_id=u.id WHERE o.id=%s""", (order_id,)).fetchone()
     if not owner:
         raise HTTPException(404, "订单不存在。")
-    owner["created_at"] = owner["created_at"].isoformat()
+    owner["created_time"] = owner["created_time"].isoformat()
+    owner["passenger_id"] = f"user-{owner['id']}"
     return owner
 
 
@@ -187,7 +189,7 @@ def order_detail(order_id: int):
     owner = order_owner(order_id)
     item = get_order_detail(owner["id"], order_id)
     with get_connection(rows_as_dict=True) as conn:
-        actions = conn.execute("""SELECT p.id,p.status,p.decision,p.action,p.external_status,p.created_at
+        actions = conn.execute("""SELECT p.id,p.status,p.decision,p.action,p.external_status,p.created_time
             FROM pending_actions p JOIN user_sessions s ON s.session_id=p.session_id WHERE s.user_id=%s
             AND EXISTS (SELECT 1 FROM jsonb_array_elements(p.action->'tool_calls') call
                         WHERE call->'args'->>'order_id'=%s) ORDER BY p.id DESC""", (owner["id"], str(order_id))).fetchall()
@@ -211,9 +213,11 @@ async def create_order_request(order_id, operation, request, actor):
         raise HTTPException(404, "不支持的订单操作。")
     owner = order_owner(order_id)
     item = get_order_detail(owner["id"], order_id)
-    if operation in ("cancel", "update") and item["status"] != "confirmed":
-        raise HTTPException(400, "只有已确认的订单可以取消或变更。")
-    if operation == "retry" and item["status"] != "failed":
+    if operation == "cancel" and item["status"] not in (1, 2, 3):
+        raise HTTPException(400, "当前订单状态不可取消。")
+    if operation == "update" and item["status"] != 3:
+        raise HTTPException(400, "只有已确认的订单可以变更。")
+    if operation == "retry" and item["status"] != 5:
         raise HTTPException(400, "只有失败订单可以重试。")
     # 单独的订单审批会话归属原用户，避免覆盖其正在进行的聊天审批。
     session_id = f"admin-order-{order_id}"
@@ -245,11 +249,11 @@ def list_audit(actor_id: int | None = None, category: str = "", target_type: str
                date_from: date | None = None, date_to: date | None = None,
                page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100)):
     with get_connection(rows_as_dict=True) as conn:
-        rows = conn.execute("""SELECT a.*,u.username AS actor_name FROM admin_audit a LEFT JOIN users u ON u.id=a.actor_id
-            WHERE (%s::bigint IS NULL OR actor_id=%s) AND (%s='' OR category=%s) AND (%s='' OR target_type=%s)
+        rows = conn.execute("""SELECT a.*,u.username AS actor_name FROM operation_log a LEFT JOIN users u ON u.id=a.actor_id
+            WHERE (%s::bigint IS NULL OR actor_id=%s) AND (%s='' OR a.details->>'category'=%s) AND (%s='' OR target_type=%s)
             AND (%s='' OR target_id=%s) AND (%s='' OR result=%s)
-            AND (%s::date IS NULL OR a.created_at >= %s::date AT TIME ZONE 'Asia/Shanghai')
-            AND (%s::date IS NULL OR a.created_at < (%s::date + 1) AT TIME ZONE 'Asia/Shanghai')
+            AND (%s::date IS NULL OR a.created_time >= %s::date AT TIME ZONE 'Asia/Shanghai')
+            AND (%s::date IS NULL OR a.created_time < (%s::date + 1) AT TIME ZONE 'Asia/Shanghai')
             ORDER BY a.id DESC""", (actor_id, actor_id, category, category, target_type, target_type, target_id, target_id,
                                     result, result, date_from, date_from, date_to, date_to)).fetchall()
     return paginate(rows, page, page_size)
@@ -258,7 +262,7 @@ def list_audit(actor_id: int | None = None, category: str = "", target_type: str
 @router.get("/audit/{event_id}")
 def audit_detail(event_id: int):
     with get_connection(rows_as_dict=True) as conn:
-        row = conn.execute("SELECT * FROM admin_audit WHERE id=%s", (event_id,)).fetchone()
+        row = conn.execute("SELECT * FROM operation_log WHERE id=%s", (event_id,)).fetchone()
     if not row:
         raise HTTPException(404, "审计事件不存在。")
     return {"item": row}
@@ -269,35 +273,59 @@ def documents(knowledge_id: str):
     return {"items": knowledge.document_rows(knowledge_id)}
 
 
+@router.post("/products/import", summary="预校验或批量导入产品 Excel", openapi_extra={
+    "requestBody": {"required": True, "content": {
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {"schema": {"type": "string", "format": "binary"}}
+    }}
+})
+async def import_products(request: Request, filename: str = Query(min_length=1, max_length=255),
+                          dry_run: bool = Query(default=True, description="默认只预校验；设为 false 后整批事务入库。"), actor=Depends(require_admin)):
+    source = bytearray()
+    async for chunk in request.stream():
+        source.extend(chunk)
+        if len(source) > products.MAX_UPLOAD:
+            raise HTTPException(413, "文件不能超过 20 MB。")
+    from starlette.concurrency import run_in_threadpool
+    return await run_in_threadpool(products.import_products, filename, bytes(source), actor["id"], dry_run)
+
+
 @router.post("/knowledge/{knowledge_id}/documents")
-async def upload(knowledge_id: str, request: Request, filename: str = Query(min_length=1, max_length=255), actor=Depends(require_admin)):
+async def upload(knowledge_id: str, request: Request, filename: str = Query(min_length=1, max_length=255),
+                 city: str = Query(default="", max_length=100), actor=Depends(require_admin)):
     source = bytearray()
     async for chunk in request.stream():
         source.extend(chunk)
         if len(source) > knowledge.MAX_UPLOAD:
             raise HTTPException(413, "文件不能超过 20 MB。")
     from starlette.concurrency import run_in_threadpool
-    return {"item": await run_in_threadpool(knowledge.upload_document, knowledge_id, filename, bytes(source), actor["id"])}
+    return {"item": await run_in_threadpool(knowledge.upload_document, knowledge_id, filename, bytes(source), actor["id"], city)}
+
+
+@router.post("/knowledge/{knowledge_id}/rebuild")
+def rebuild_knowledge(knowledge_id: str, actor=Depends(require_admin)):
+    return knowledge.rebuild_knowledge(knowledge_id, actor["id"])
 
 
 @router.post("/documents/{document_id}/retry")
-def retry_document(document_id: str, actor=Depends(require_admin)):
-    return {"item": knowledge.index_document(document_id, actor["id"])}
+def retry_document(document_id: str, city: str | None = Query(default=None, max_length=100), actor=Depends(require_admin)):
+    return {"item": knowledge.index_document(document_id, actor["id"], city)}
+
+
+@router.get("/documents/{document_id}")
+def document_detail(document_id: str, page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100)):
+    return knowledge.document_detail(document_id, page, page_size)
 
 
 @router.delete("/documents/{document_id}")
 def delete_document(document_id: str, actor=Depends(require_admin)):
-    with get_connection() as conn:
-        if not conn.execute("DELETE FROM admin_documents WHERE id=%s RETURNING id", (document_id,)).fetchone():
-            raise HTTPException(404, "文档不存在。")
-        audit(conn, actor["id"], "delete_document", "documents", document_id)
+    knowledge.delete_document(document_id, actor["id"])
     return {"success": True}
 
 
 @router.post("/knowledge/{knowledge_id}/search")
 def search(knowledge_id: str, payload: Search):
     get_resource("knowledge", knowledge_id)
-    return {"items": knowledge.search_chunks([knowledge_id], payload.query, payload.top_k), "index_type": "postgresql_text"}
+    return {"items": knowledge.search_chunks([knowledge_id], payload.query, payload.top_k, payload.city), "index_type": "qdrant"}
 
 
 @router.post("/mcp/{connection_id}/{operation}")
@@ -316,7 +344,7 @@ async def setting_test(setting_id: str, actor=Depends(require_admin)):
 def tool_logs(tool_id: str):
     get_resource("tools", tool_id)
     with get_connection(rows_as_dict=True) as conn:
-        rows = conn.execute("SELECT * FROM admin_audit WHERE target_type='tools' AND target_id=%s ORDER BY id DESC LIMIT 100", (tool_id,)).fetchall()
+        rows = conn.execute("SELECT * FROM operation_log WHERE target_type='tools' AND target_id=%s ORDER BY id DESC LIMIT 100", (tool_id,)).fetchall()
     return {"items": rows}
 
 
@@ -335,7 +363,7 @@ async def tool_test(tool_id: str, payload: ToolTest, actor=Depends(require_admin
             schema.model_validate(payload.arguments) if hasattr(schema, "model_validate") else schema.parse_obj(payload.arguments)
             from starlette.concurrency import run_in_threadpool
             output = await run_in_threadpool(target.invoke, payload.arguments,
-                {"configurable": {"user_id": actor["id"], "passenger_id": actor["passenger_id"], "thread_id": f"admin-test-{actor['id']}"}})
+                {"configurable": {"user_id": actor["id"], "passenger_id": f"user-{actor['id']}", "thread_id": f"admin-test-{actor['id']}"}})
         else:
             connection = get_resource("mcp", tool["mcp_id"], private=True)
             if not connection["enabled"]:
@@ -372,7 +400,7 @@ def list_resources(resource_type: str, q: str = "", status: str = "", enabled: b
     if resource_type == "knowledge":
         with get_connection(rows_as_dict=True) as conn:
             counts = {row["knowledge_id"]: row["count"] for row in conn.execute(
-                "SELECT knowledge_id,count(*) FROM admin_documents GROUP BY knowledge_id").fetchall()}
+                "SELECT knowledge_id,count(*) FROM knowledge_doc GROUP BY knowledge_id").fetchall()}
         items = [{**item, "document_count": counts.get(item["id"], 0)} for item in items]
     return paginate(items, page, page_size)
 
@@ -380,7 +408,7 @@ def list_resources(resource_type: str, q: str = "", status: str = "", enabled: b
 @router.get("/{resource_type}/{resource_id}")
 def resource_detail(resource_type: str, resource_id: str):
     check_type(resource_type)
-    return {"item": get_resource(resource_type, resource_id)}
+    return {"item": knowledge.knowledge_detail(resource_id) if resource_type == "knowledge" else get_resource(resource_type, resource_id)}
 
 
 @router.post("/{resource_type}")
@@ -392,7 +420,7 @@ def create_resource(resource_type: str, payload: dict, actor=Depends(require_adm
     if resource_type == "settings":
         item["id"] = item.get("id") or ("feishu" if item["kind"] == "feishu" else uuid.uuid4().hex)
         with get_connection() as conn:
-            if conn.execute("SELECT 1 FROM admin_resources WHERE id=%s", (item["id"],)).fetchone():
+            if conn.execute("SELECT 1 FROM config_resources WHERE id=%s", (item["id"],)).fetchone():
                 raise HTTPException(409, "配置已存在，请编辑现有配置。")
     saved = save_resource(resource_type, item, actor["id"])
     if resource_type == "knowledge":
@@ -424,14 +452,17 @@ def delete_resource(resource_type: str, resource_id: str, actor=Depends(require_
     before = get_resource(resource_type, resource_id)
     with get_connection() as conn:
         if resource_type == "knowledge":
-            conn.execute("""UPDATE admin_resources SET data=jsonb_set(data,'{knowledge_base_ids}',
+            if not conn.execute("SELECT id FROM config_resources WHERE id=%s FOR UPDATE", (resource_id,)).fetchone():
+                raise HTTPException(404, "知识库不存在。")
+            knowledge.delete_knowledge_index(resource_id)
+            conn.execute("""UPDATE config_resources SET data=jsonb_set(data,'{knowledge_base_ids}',
                 COALESCE(data->'knowledge_base_ids','[]'::jsonb)-%s) WHERE resource_type='agents'""", (resource_id,))
         else:
-            rows = conn.execute("SELECT id FROM admin_resources WHERE resource_type='tools' AND data->>'mcp_id'=%s", (resource_id,)).fetchall()
+            rows = conn.execute("SELECT id FROM config_resources WHERE resource_type='tools' AND data->>'mcp_id'=%s", (resource_id,)).fetchall()
             for row in rows:
-                conn.execute("""UPDATE admin_resources SET data=jsonb_set(data,'{tool_ids}',COALESCE(data->'tool_ids','[]'::jsonb)-%s)
+                conn.execute("""UPDATE config_resources SET data=jsonb_set(data,'{tool_ids}',COALESCE(data->'tool_ids','[]'::jsonb)-%s)
                     WHERE resource_type='agents'""", (row[0],))
-            conn.execute("DELETE FROM admin_resources WHERE resource_type='tools' AND data->>'mcp_id'=%s", (resource_id,))
-        conn.execute("DELETE FROM admin_resources WHERE id=%s", (resource_id,))
+            conn.execute("DELETE FROM config_resources WHERE resource_type='tools' AND data->>'mcp_id'=%s", (resource_id,))
+        conn.execute("DELETE FROM config_resources WHERE id=%s", (resource_id,))
         audit(conn, actor["id"], "delete", resource_type, resource_id, before=before)
     return {"success": True}

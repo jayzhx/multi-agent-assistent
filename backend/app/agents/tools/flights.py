@@ -4,6 +4,7 @@ from backend.app.services.order_service import (
     cancel_order,
     create_flight_order,
     update_flight_order,
+    get_user_by_passenger_id,
 )
 from langchain_core.tools import tool
 from langchain_core.runnables import RunnableConfig
@@ -53,34 +54,21 @@ def fetch_user_flight_information(*, config: RunnableConfig) -> List[Dict]:
     if not passenger_id:
         raise ValueError("未配置乘客 ID。")
 
-    conn = get_connection()
-    cursor = conn.cursor()
-
-    query = """
-    SELECT
-        fop.ticket_no, fo.booking_reference AS book_ref,
-        fos.flight_product_id AS flight_id,
-        fos.flight_no, fos.departure_airport, fos.arrival_airport,
-        fos.departure_at AS scheduled_departure,
-        fos.arrival_at AS scheduled_arrival,
-        fop.seat_no, fos.fare_conditions
-    FROM orders o
-        JOIN users u ON u.id = o.user_id
-        JOIN flight_orders fo ON fo.order_id = o.id
-        JOIN flight_order_segments fos ON fos.order_id = o.id
-        JOIN flight_order_passengers fop ON fop.order_id = o.id
-    WHERE u.passenger_id = %s
-      AND o.status = 'confirmed'
-    """
-    cursor.execute(query, (passenger_id,))
-    rows = cursor.fetchall()
-    column_names = [column[0] for column in cursor.description]
-    results = [dict(zip(column_names, row)) for row in rows]
-
-    cursor.close()
-    conn.close()
-
-    return results
+    with get_connection(rows_as_dict=False) as conn:
+        with conn.cursor() as cursor:
+            user = get_user_by_passenger_id(cursor, passenger_id)
+            cursor.execute(
+                """SELECT o.id AS order_id, o.order_no, o.status, fo.flight_product_id AS flight_id,
+                          fo.flight_no, fo.departure_airport, fo.arrival_airport,
+                          fo.departure_at AS scheduled_departure, fo.arrival_at AS scheduled_arrival,
+                          fo.passenger_name, fo.seat_no, fo.ticket_status
+                   FROM orders o JOIN flight_orders fo ON fo.order_id = o.id
+                   WHERE o.user_id = %s AND o.status = 3 ORDER BY o.created_time DESC""",
+                (user['id'],),
+            )
+            rows = cursor.fetchall()
+            column_names = [column[0] for column in cursor.description]
+    return [dict(zip(column_names, row)) for row in rows]
 
 @tool
 def search_flights(
@@ -105,24 +93,21 @@ def search_flights(
                 sql = """
                     SELECT p.id, fp.flight_no, fp.departure_airport,
                            fp.arrival_airport, fp.scheduled_departure,
-                           fp.scheduled_arrival, fp.status, fp.aircraft_code,
-                           fp.actual_departure, fp.actual_arrival,
-                           p.base_amount_minor, p.currency
+                           fp.scheduled_arrival, p.price
                     FROM products p
                     JOIN flight_products fp ON fp.product_id = p.id
                     WHERE p.product_type = 'flight'
                       AND p.active = TRUE
-                      AND (p.id = %s OR p.external_product_id = %s)
+                      AND p.id = %s
                 """
-                params = [payload_id, f"legacy-flight-{payload_id}"]
+                params = [payload_id]
                 if departure_airport:
                     sql += " AND UPPER(fp.departure_airport) = %s"
                     params.append(departure_airport)
                 if arrival_airport:
                     sql += " AND UPPER(fp.arrival_airport) = %s"
                     params.append(arrival_airport)
-                sql += " ORDER BY CASE WHEN p.id = %s THEN 0 ELSE 1 END LIMIT 1"
-                params.append(payload_id)
+                sql += " LIMIT 1"
                 cursor.execute(sql, params)
                 flight = cursor.fetchone()
         if flight is None:
@@ -141,12 +126,7 @@ def search_flights(
             "arrival_airport": flight[3],
             "scheduled_departure": flight[4],
             "scheduled_arrival": flight[5],
-            "status": flight[6],
-            "aircraft_code": flight[7],
-            "actual_departure": flight[8],
-            "actual_arrival": flight[9],
-            "amount_minor": flight[10],
-            "currency": flight[11],
+            "price": float(flight[6]),
             "chunk": payload["content"],
             "similarity": result.score,
         })
@@ -162,7 +142,7 @@ async def book_flight(flight_id: int, *, config: RunnableConfig) -> str:
     passenger_id = configuration.get("passenger_id")
     if not passenger_id:
         raise ValueError("未配置乘客 ID。")
-    return create_flight_order(flight_id, passenger_id)
+    return create_flight_order(flight_id, passenger_id, idempotency_key=configuration.get("order_request_id"))
 
 @tool
 async def update_ticket_to_new_flight(

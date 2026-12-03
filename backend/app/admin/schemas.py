@@ -65,21 +65,17 @@ class Setting(ResourceModel):
 
 
 class UserUpdate(ResourceModel):
-    status: Literal["active", "disabled"] | None = None
-    roles: list[Literal["user", "admin"]] | None = None
+    status: Literal[1, 2] | None = None
+    roles: Literal[1, 2] | None = None
     reason: str = ""
-
-    @field_validator("roles")
-    @classmethod
-    def nonempty_roles(cls, value):
-        if value is not None and not value:
-            raise ValueError("至少保留一个角色。")
-        return value
 
 
 class Search(ResourceModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
     query: str = Field(min_length=1, max_length=1000)
     top_k: int = Field(default=5, ge=1, le=50)
+    city: str | None = Field(default=None, max_length=100)
 
 
 class ToolTest(ResourceModel):

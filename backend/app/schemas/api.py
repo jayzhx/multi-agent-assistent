@@ -17,7 +17,7 @@ class AuthPayload(BaseModel):
 
 
 class RegisterPayload(AuthPayload):
-    passenger_id: str | None = None
+    pass
 
 
 class OrderUpdatePayload(BaseModel):

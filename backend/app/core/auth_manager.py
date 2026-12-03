@@ -2,7 +2,6 @@ import base64
 import hashlib
 import hmac
 import os
-import uuid
 from typing import Any, Dict, Optional
 
 from itsdangerous import BadSignature, URLSafeSerializer
@@ -24,14 +23,14 @@ def row_to_user(row: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     if row is None:
         return None
 
-    created_at = row["created_at"]
+    created_time = row["created_time"]
     return {
         "id": row["id"],
         "username": row["username"],
-        "passenger_id": row["passenger_id"],
-        "status": row.get("status", "active"),
-        "roles": row.get("roles", ["user"]),
-        "created_at": created_at.isoformat() if hasattr(created_at, "isoformat") else created_at,
+        "passenger_id": f"user-{row['id']}",
+        "status": row["status"],
+        "roles": row["roles"],
+        "created_time": created_time.isoformat() if hasattr(created_time, "isoformat") else created_time,
     }
 
 
@@ -53,35 +52,8 @@ def verify_password(password: str, stored_password: str) -> bool:
     return hmac.compare_digest(current_hash, expected_hash)
 
 
-def generate_passenger_id(cursor) -> str:
-    while True:
-        passenger_id = f"P-{uuid.uuid4().hex[:12].upper()}"
-        cursor.execute("SELECT 1 FROM users WHERE passenger_id = %s", (passenger_id,))
-        if cursor.fetchone() is None:
-            return passenger_id
-
-
 def initialize_auth_schema():
-    conn = get_connection()
-    cursor = conn.cursor()
-
-    # 创建用户表，用于登录后识别具体用户。
-    cursor.execute(f"CREATE SCHEMA IF NOT EXISTS {settings.DATABASE_SCHEMA}")
-    cursor.execute(
-        f"""
-        CREATE TABLE IF NOT EXISTS {settings.DATABASE_SCHEMA}.users (
-            id BIGSERIAL PRIMARY KEY,
-            username TEXT NOT NULL UNIQUE,
-            password_hash TEXT NOT NULL,
-            passenger_id TEXT NOT NULL UNIQUE,
-            created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
-        )
-        """
-    )
-
-    conn.commit()
-    conn.close()
-
+    """复用统一建表脚本，避免重新创建旧版用户及管理表。"""
     from backend.app.admin.storage import initialize_schema
     initialize_schema()
 
@@ -89,7 +61,7 @@ def initialize_auth_schema():
 def get_user_by_id(user_id: int) -> Optional[Dict[str, Any]]:
     conn = get_connection()
     cursor = conn.cursor()
-    cursor.execute("SELECT id, username, passenger_id, created_at, status, roles FROM users WHERE id = %s", (user_id,))
+    cursor.execute("SELECT id, username, created_time, status, roles FROM users WHERE id = %s", (user_id,))
     user = row_to_user(cursor.fetchone())
     conn.close()
     return user
@@ -99,7 +71,7 @@ def get_user_by_username(username: str) -> Optional[Dict[str, Any]]:
     conn = get_connection()
     cursor = conn.cursor()
     cursor.execute(
-        "SELECT id, username, passenger_id, created_at, status, roles FROM users WHERE username = %s",
+        "SELECT id, username, created_time, status, roles FROM users WHERE username = %s",
         (username,),
     )
     user = row_to_user(cursor.fetchone())
@@ -109,7 +81,6 @@ def get_user_by_username(username: str) -> Optional[Dict[str, Any]]:
 
 def create_user(username: str, password: str, passenger_id: Optional[str] = None) -> Dict[str, Any]:
     normalized_username = username.strip()
-    normalized_passenger_id = passenger_id.strip() if passenger_id else ""
 
     if not normalized_username:
         raise ValueError("用户名不能为空。")
@@ -119,19 +90,16 @@ def create_user(username: str, password: str, passenger_id: Optional[str] = None
     conn = get_connection()
     cursor = conn.cursor()
 
-    final_passenger_id = normalized_passenger_id or generate_passenger_id(cursor)
-
     try:
         cursor.execute(
             """
-            INSERT INTO users (username, password_hash, passenger_id)
-            VALUES (%s, %s, %s)
+            INSERT INTO users (username, password, status, roles)
+            VALUES (%s, %s, 1, 2)
             RETURNING id
             """,
             (
                 normalized_username,
                 hash_password(password),
-                final_passenger_id,
             ),
         )
         user_id = cursor.fetchone()["id"]
@@ -142,8 +110,6 @@ def create_user(username: str, password: str, passenger_id: Optional[str] = None
         constraint_name = error.diag.constraint_name
         if constraint_name == "users_username_key":
             raise ValueError("该用户名已存在。")
-        if constraint_name == "users_passenger_id_key":
-            raise ValueError("该乘机人 ID 已被绑定，请更换后重试。")
         raise ValueError("注册失败，请检查输入信息。")
 
     conn.close()
@@ -162,7 +128,7 @@ def authenticate_user(username: str, password: str) -> Optional[Dict[str, Any]]:
     cursor = conn.cursor()
     cursor.execute(
         """
-        SELECT id, username, passenger_id, created_at, password_hash, status, roles
+        SELECT id, username, created_time, password, status, roles
         FROM users
         WHERE username = %s
         """,
@@ -171,9 +137,9 @@ def authenticate_user(username: str, password: str) -> Optional[Dict[str, Any]]:
     row = cursor.fetchone()
     conn.close()
 
-    if row is None or row["status"] != "active":
+    if row is None or row["status"] != 1:
         return None
-    if not verify_password(password, row["password_hash"]):
+    if not verify_password(password, row["password"]):
         return None
 
     return row_to_user(row)
@@ -197,4 +163,4 @@ def get_user_from_token(token: Optional[str]) -> Optional[Dict[str, Any]]:
         return None
 
     user = get_user_by_id(user_id)
-    return user if user and user["status"] == "active" else None
+    return user if user and user["status"] == 1 else None
