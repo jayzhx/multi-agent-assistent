@@ -11,13 +11,17 @@ import {
   Menu,
   MessageSquare,
   PanelLeftClose,
+  PanelRight,
   Ticket,
   X,
 } from "lucide-react";
 import { useAuth } from "../features/auth/auth-provider";
 import { useWorkspace } from "../features/chat/workspace-provider";
-import { Notice, Spinner } from "./ui";
+import { SessionPicker } from "../features/chat/session-picker";
+import { useChatPanel } from "../features/chat/chat-panel-provider";
+import { Dialog, Notice, Spinner } from "./ui";
 import { errorMessage } from "../lib/api";
+import { ThemeToggle } from "./theme-toggle";
 
 const links = [
   { href: "/", label: "出行助手", icon: MessageSquare },
@@ -29,7 +33,9 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   const workspace = useWorkspace();
   const router = useRouter();
   const pathname = usePathname();
+  const chatPanel = useChatPanel();
   const [navOpen, setNavOpen] = useState(false);
+  const [sessionPickerOpen, setSessionPickerOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const sidebarRef = useRef<HTMLElement>(null);
   const menuRef = useRef<HTMLButtonElement>(null);
@@ -40,6 +46,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   }, [auth.loading, auth.user, auth.error, router]);
   useEffect(() => {
     setNavOpen(false);
+    setSessionPickerOpen(false);
   }, [pathname]);
   useEffect(() => {
     const media = window.matchMedia('(max-width: 767px)');
@@ -108,6 +115,9 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
     links.find((item) =>
       item.href === "/" ? pathname === "/" : pathname.startsWith(item.href),
     )?.label ?? "出行工作台";
+  const isChat = pathname === "/";
+  const hasDockedPanel = isChat && chatPanel.open && chatPanel.isDocked;
+  const conversationTitle = workspace.sessions.find(session => session.session_id === workspace.sessionId)?.title || "新的出行对话";
   return (
     <div className="workspace">
       <a className="skip-link" href="#main-content">
@@ -166,14 +176,12 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
             );
           })}
         </nav>
-        <div className="sidebar-note">
-          <span className="sidebar-note-icon">
-            <Compass size={22} aria-hidden="true" />
-          </span>
-          <strong>你的专属出行助手</strong>
-          <p>把繁琐交给协同，让每次出行更从容。</p>
-          <span>航班 · 酒店 · 租车 · 本地游</span>
-        </div>
+        {pathname === "/" && (
+          <section className="sidebar-sessions" aria-label="最近会话">
+            <p className="nav-caption">最近会话</p>
+            <SessionPicker onSelect={() => setNavOpen(false)} />
+          </section>
+        )}
         <div className="sidebar-account">
           <span className="avatar">
             {auth.user.username.slice(0, 1).toUpperCase()}
@@ -193,8 +201,10 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
           </button>
         </div>
       </aside>
-      <div className="workspace-body" inert={isMobile && navOpen}>
-        <header className="workspace-topbar">
+      <div className={`workspace-body ${isChat ? "is-chat-workspace" : ""} ${hasDockedPanel ? "has-docked-panel" : ""}`} inert={isMobile && navOpen}>
+        <div className="workspace-canvas">
+        <header className={`workspace-topbar ${isChat ? "conversation-topbar" : ""}`}>
+          <div className="workspace-topbar-main" role={isChat ? "group" : undefined} aria-label={isChat ? "聊天面板标题栏" : undefined}>
           <div className="topbar-breadcrumb">
             <button
               ref={menuRef}
@@ -205,19 +215,34 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
             >
               <Menu size={20} aria-hidden="true" />
             </button>
-            <PanelLeftClose
+            {isChat ? <><MessageSquare size={17} className="desktop-only" aria-hidden="true" />
+              <h1 className="conversation-title" title={conversationTitle}>{conversationTitle}</h1></> : <><PanelLeftClose
               size={17}
               className="desktop-only"
               aria-hidden="true"
             />
             <span>个人工作台</span>
             <ChevronRight size={14} aria-hidden="true" />
-            <strong>{currentLabel}</strong>
+            <strong>{currentLabel}</strong></>}
           </div>
-          <span className="topbar-label">
+          <div className="workspace-topbar-actions"><ThemeToggle /><span className="topbar-label">
             <span className="status-dot" aria-hidden="true" />
             AI 协同出行
           </span>
+          {isChat && <button className="button secondary mobile-session-button" type="button" onClick={() => setSessionPickerOpen(true)}><MessageSquare size={16} aria-hidden="true" />会话</button>}
+          </div></div>
+          {hasDockedPanel && <div className="workspace-panel-toolbar" role="group" aria-label="出行辅助标题栏">
+            <h2 className="workspace-panel-tab"><Ticket size={15} aria-hidden="true" />出行辅助</h2>
+          </div>}
+          {isChat && <button type="button"
+            className={`button icon-button secondary chat-panel-toggle ${chatPanel.open ? "is-active" : ""}`}
+            aria-label={chatPanel.open ? "收起出行辅助栏" : "展开出行辅助栏"}
+            title={chatPanel.open ? "收起出行辅助栏" : "展开出行辅助栏"}
+            aria-expanded={chatPanel.open} aria-controls="travel-panel-region"
+            aria-haspopup={chatPanel.isDocked ? undefined : "dialog"} onClick={chatPanel.toggle}>
+            <PanelRight size={18} aria-hidden="true" />
+            {workspace.pending && <span className="chat-panel-indicator" aria-hidden="true" />}
+          </button>}
         </header>
         <main
           id="main-content"
@@ -227,11 +252,15 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
           {logoutError && <Notice>{logoutError}</Notice>}
           {children}
         </main>
+        </div>
         <footer className="workspace-footer">
           <span>旅程 TravelFlow AI</span>
           <span>重要预订和变更请核对实际处理结果</span>
         </footer>
       </div>
+      {isChat && <Dialog open={sessionPickerOpen} title="我的会话" onClose={() => setSessionPickerOpen(false)}>
+        <SessionPicker onSelect={() => setSessionPickerOpen(false)} />
+      </Dialog>}
     </div>
   );
 }

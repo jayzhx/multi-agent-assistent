@@ -14,8 +14,7 @@ import {
   dateTime,
   money,
   orderTypeLabels,
-  statusLabel,
-  textValue,
+  orderDetailRows,
 } from "../../lib/format";
 import type { OrderDetail as OrderDetailData } from "../../lib/types";
 import {
@@ -27,67 +26,19 @@ import {
 } from "../../components/ui";
 import { useWorkspace } from "../chat/workspace-provider";
 
-function detailRows(order: OrderDetailData): [string, string][] {
-  const detail = order.detail ?? {};
-  if (order.order_type === "flight")
-    return order.segments
-      .flatMap(
-        (segment, index) =>
-          [
-            [
-              `航段 ${index + 1}`,
-              `${textValue(segment.departure_airport)} → ${textValue(segment.arrival_airport)}`,
-            ],
-            ["航班号", textValue(segment.flight_no)],
-            ["起飞时间", dateTime(segment.departure_at)],
-            ["到达时间", dateTime(segment.arrival_at)],
-          ] as [string, string][],
-      )
-      .concat([
-        [
-          "乘机人",
-          order.passengers
-            .map((person) => textValue(person.passenger_name))
-            .join("、") || "暂未提供",
-        ],
-      ]);
-  if (order.order_type === "hotel")
-    return [
-      ["酒店", textValue(detail.hotel_name)],
-      ["房型", textValue(detail.room_type)],
-      ["入住日期", textValue(detail.checkin_date)],
-      ["退房日期", textValue(detail.checkout_date)],
-      ["入住人", textValue(detail.guest_names)],
-    ];
-  if (order.order_type === "car")
-    return [
-      ["车辆", textValue(detail.product_name)],
-      ["驾驶人", textValue(detail.driver_name)],
-      ["取车地点", textValue(detail.pickup_location)],
-      ["还车地点", textValue(detail.return_location)],
-      ["取车时间", dateTime(detail.pickup_at)],
-      ["还车时间", dateTime(detail.return_at)],
-    ];
-  return [
-    ["行程", textValue(detail.product_name)],
-    ["出行日期", textValue(detail.visit_date)],
-    ["参与人数", textValue(detail.participant_count)],
-  ];
-}
 export function OrderDetail({ id }: { id: string }) {
   const workspace = useWorkspace();
   const [order, setOrder] = useState<OrderDetailData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [action, setAction] = useState<"cancel" | "update" | "retry" | null>(
+  const [action, setAction] = useState<"cancel" | "update" | null>(
     null,
   );
   const [feedback, setFeedback] = useState("");
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [flight, setFlight] = useState("");
-  const [count, setCount] = useState("1");
   const load = useCallback(
     async (signal?: AbortSignal, silent = false) => {
       if (!silent) setLoading(true);
@@ -125,11 +76,10 @@ export function OrderDetail({ id }: { id: string }) {
     const detail = order.detail ?? {};
     setStart(
       String(
-        detail.checkin_date ?? detail.pickup_at ?? detail.visit_date ?? "",
+        detail.checkin_date ?? detail.pickup_at ?? "",
       ).slice(0, 10),
     );
     setEnd(String(detail.checkout_date ?? detail.return_at ?? "").slice(0, 10));
-    setCount(String(detail.participant_count ?? 1));
   }, [order?.id]);
   async function requestAction(event: FormEvent) {
     event.preventDefault();
@@ -162,9 +112,7 @@ export function OrderDetail({ id }: { id: string }) {
         action === "update"
           ? order.order_type === "flight"
             ? { new_flight_id: Number(flight) }
-            : order.order_type === "trip"
-              ? { start_date: start, participant_count: Number(count) }
-              : { start_date: start, end_date: end }
+            : { start_date: start, end_date: end }
           : undefined;
       const data = await workspace.requestOrder(order.id, action, body);
       setFeedback(
@@ -196,7 +144,7 @@ export function OrderDetail({ id }: { id: string }) {
         </button>
       </div>
     );
-  const canCancel = ["pending", "processing", "confirmed"].includes(
+  const canCancel = [1, 2, 3].includes(
     order.status,
   );
   const blocked =
@@ -244,8 +192,8 @@ export function OrderDetail({ id }: { id: string }) {
         </div>
         <div className="order-total">
           <span>订单金额</span>
-          <strong>{money(order.total_amount_minor, order.currency)}</strong>
-          <small>创建于 {dateTime(order.created_at)}</small>
+          <strong>{money(order.total_amount)}</strong>
+          <small>创建于 {dateTime(order.created_time)}</small>
         </div>
       </section>
       <div className="order-detail-layout">
@@ -253,77 +201,25 @@ export function OrderDetail({ id }: { id: string }) {
           <section className="panel detail-panel">
             <h2>出行信息</h2>
             <dl className="detail-grid">
-              {detailRows(order).map(([label, value], index) => (
+              {orderDetailRows(order).map(([label, value], index) => (
                 <div key={`${label}-${index}`}>
                   <dt>{label}</dt>
                   <dd>{value}</dd>
                 </div>
               ))}
-              <div>
-                <dt>供应商</dt>
-                <dd>{order.supplier_name}</dd>
-              </div>
-              <div>
-                <dt>供应商确认号</dt>
-                <dd>{order.supplier_confirmation_no || "尚未返回确认号"}</dd>
-              </div>
             </dl>
           </section>
           <section className="panel detail-panel">
-            <h2>状态历史</h2>
-            {order.status_history.length ? (
-              <ol className="timeline">
-                {order.status_history.map((history, index) => (
-                  <li key={`${history.created_at}-${index}`}>
-                    <span className="timeline-point" aria-hidden="true" />
-                    <div>
-                      <strong>{statusLabel(history.to_status)}</strong>
-                      <p>{history.reason || "订单状态更新"}</p>
-                      <time>{dateTime(history.created_at)}</time>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <p className="muted">暂时没有状态变更记录。</p>
-            )}
+            <h2>订单时间</h2>
+            <dl className="detail-grid">
+              {[
+                ["创建时间", order.created_time],
+                ["更新时间", order.updated_time],
+                ["确认时间", order.confirmed_time],
+                ["取消时间", order.cancelled_time],
+              ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{dateTime(value)}</dd></div>)}
+            </dl>
           </section>
-          <details className="panel supplier-record">
-            <summary>
-              供应商执行记录{" "}
-              <span className="muted">{order.supplier_attempts.length} 条</span>
-            </summary>
-            {order.supplier_attempts.length ? (
-              order.supplier_attempts.map((attempt, index) => (
-                <div className="supplier-entry" key={index}>
-                  <div>
-                    <strong>
-                      {(
-                        {
-                          book: "下单",
-                          cancel: "取消",
-                          update: "变更",
-                          retry: "重试",
-                        } as Record<string, string>
-                      )[attempt.operation] ?? "业务执行"}
-                    </strong>
-                    <StatusBadge status={attempt.status} />
-                  </div>
-                  <p>
-                    {attempt.error_message ||
-                      (attempt.status === "succeeded"
-                        ? "供应商已返回处理结果。"
-                        : "请以最新处理状态为准。")}
-                  </p>
-                  <small>
-                    {dateTime(attempt.completed_at || attempt.created_at)}
-                  </small>
-                </div>
-              ))
-            ) : (
-              <p className="muted">暂无供应商执行记录。</p>
-            )}
-          </details>
         </div>
         <aside className="panel order-operation-panel">
           <span className="service-icon blue">
@@ -334,7 +230,7 @@ export function OrderDetail({ id }: { id: string }) {
             申请提交后，需要确认才会执行。实际结果将更新到订单中。
           </p>
           <div className="stack">
-            {order.status === "confirmed" && (
+            {order.status === 3 && (
               <>
                 <button
                   className="button primary"
@@ -371,19 +267,7 @@ export function OrderDetail({ id }: { id: string }) {
                 申请取消订单
               </button>
             )}
-            {order.status === "failed" && (
-              <button
-                className="button primary"
-                disabled={blocked}
-                onClick={() => {
-                  setError("");
-                  setAction("retry");
-                }}
-              >
-                申请重新下单
-              </button>
-            )}
-            {order.status === "cancelled" && (
+            {order.status === 4 && (
               <p className="muted">
                 订单已取消，无法继续变更。可返回助手安排新的出行。
               </p>
@@ -406,11 +290,9 @@ export function OrderDetail({ id }: { id: string }) {
         title={
           action === "cancel"
             ? "申请取消订单"
-            : action === "retry"
-              ? "申请重试下单"
-              : order.order_type === "flight"
-                ? "申请航班改签"
-                : "申请日期变更"
+            : order.order_type === "flight"
+              ? "申请航班改签"
+              : "申请日期变更"
         }
         onClose={() => {
           if (!busy) setAction(null);
@@ -419,7 +301,7 @@ export function OrderDetail({ id }: { id: string }) {
         <form onSubmit={requestAction} className="stack">
           <p className="muted">
             订单 {order.order_no} ·{" "}
-            {money(order.total_amount_minor, order.currency)}
+            {money(order.total_amount)}
           </p>
           {action === "update" ? (
             order.order_type === "flight" ? (
@@ -470,26 +352,11 @@ export function OrderDetail({ id }: { id: string }) {
                     />
                   </label>
                 )}
-                {order.order_type === "trip" && (
-                  <label className="field">
-                    参与人数
-                    <input
-                      type="number"
-                      min="1"
-                      step="1"
-                      required
-                      value={count}
-                      onChange={(event) => setCount(event.target.value)}
-                    />
-                  </label>
-                )}
               </>
             )
           ) : (
             <Notice kind="warning">
-              {action === "cancel"
-                ? "取消可能受供应商退改规则约束。确认提交仅创建申请，批准后才会尝试取消。"
-                : "将为失败订单创建重试申请，批准后重新向供应商下单。请先核对现有订单，避免重复预订。"}
+              确认提交仅创建取消申请，批准后才会更新订单状态。
             </Notice>
           )}
           {error && <Notice>{error}</Notice>}

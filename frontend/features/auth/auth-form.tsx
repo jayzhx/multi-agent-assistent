@@ -14,6 +14,7 @@ import { useAuth } from "./auth-provider";
 import { api, errorMessage } from "../../lib/api";
 import type { AuthPayload } from "../../lib/types";
 import { Notice, Spinner } from "../../components/ui";
+import { ThemeToggle } from "../../components/theme-toggle";
 
 export function AuthForm({
   mode,
@@ -43,12 +44,6 @@ export function AuthForm({
         body: JSON.stringify({
           username: String(form.get("username")).trim(),
           password: String(form.get("password")),
-          ...(register
-            ? {
-                passenger_id:
-                  String(form.get("passenger_id") ?? "").trim() || undefined,
-              }
-            : {}),
         }),
       });
       if (!data.user) throw new Error("未能读取登录信息，请重试。");
@@ -62,6 +57,7 @@ export function AuthForm({
   }
   return (
     <main className="auth-page">
+      <ThemeToggle className="auth-theme-toggle" />
       <section className="auth-story">
         <Link href="/" className="brand">
           <span className="brand-mark">
@@ -81,7 +77,7 @@ export function AuthForm({
           <p>
             {admin
               ? "从业务运营到智能体协同。统一管理出行服务、平台配置与每一次服务记录。"
-              : "从一句想法到一份出行安排。让 AI 助手协同处理航班、酒店、租车与本地游。"}
+              : "从一句想法到一份出行安排。让 AI 助手协同处理航班、酒店与租车。"}
           </p>
           <div className="auth-route">
             <span className="route-point" />
@@ -144,17 +140,6 @@ export function AuthForm({
                     placeholder={register ? "至少 6 位密码" : "请输入密码"}
                   />
                 </label>
-                {register && (
-                  <label className="field">
-                    乘机人编号 <span className="optional">选填</span>
-                    <input
-                      name="passenger_id"
-                      autoComplete="off"
-                      placeholder="已有编号可填写，否则自动分配"
-                    />
-                    <small>用于关联已有出行记录，不是身份证号。</small>
-                  </label>
-                )}
                 {(error || authError || accessError) && <Notice>{error || authError || accessError}</Notice>}
                 <button className="button primary auth-submit" disabled={busy}>
                   {busy ? (

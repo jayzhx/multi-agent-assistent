@@ -2,10 +2,12 @@ import type { ChatStreamEvent } from "./types";
 
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status = 0) {
+  details?: unknown;
+  constructor(message: string, status = 0, details?: unknown) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.details = details;
   }
 }
 
@@ -128,6 +130,7 @@ async function fetchApi<T>(path: string, options: RequestInit, onEvent?: (event:
       readableError(data.error ?? data.detail) ||
         `请求未完成（${response.status}），请重试。`,
       response.status,
+      data.detail ?? data.error,
     );
   }
   return data as T;

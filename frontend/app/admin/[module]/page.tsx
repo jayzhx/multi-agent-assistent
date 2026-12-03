@@ -13,9 +13,11 @@ import {
   ToolsPage,
 } from "../../../features/admin/integration-pages";
 import { adminModules, isAdminModule } from "../../../features/admin/modules";
+import { ProductsPage } from "../../../features/admin/product-import";
 
 const pages = {
   knowledge: KnowledgePage,
+  products: ProductsPage,
   users: UsersPage,
   orders: OrdersPage,
   tools: ToolsPage,

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { api } from "../../lib/api";
-import { AdminTabs, Panel } from "./admin-ui";
+import { AdminDrawer, AdminTabs, Panel } from "./admin-ui";
 import { AdminForm, DataTable, JsonDetail, ListPanel, enabledFilter, keywordFilter, save,
   useAdminAction, useAdminData, type AdminItem, type FieldSpec } from "./admin-data";
 
@@ -25,7 +25,7 @@ function ToolEditor({ item, onSaved }: { item: AdminItem; onSaved: () => void })
         if (result.executed && !result.success) throw new Error(result.error_message ?? "工具测试失败。");
       }} /><JsonDetail title="执行结果" value={result} /></Panel>
   </div><Panel title="调用日志">{logs.error && <p role="alert" className="notice error">{logs.error}</p>}
-    {logs.data && <DataTable label="工具调用日志" items={logs.data.items} columns={[["created_at", "调用时间"], ["action", "动作"], ["result", "状态"], ["details", "调用信息"]]} />}
+    {logs.data && <DataTable label="工具调用日志" items={logs.data.items} columns={[["created_time", "调用时间"], ["action", "动作"], ["result", "状态"], ["details", "调用信息"]]} />}
   </Panel></div>;
 }
 
@@ -37,9 +37,9 @@ export function ToolsPage() {
       <ListPanel key={version} title="工具列表" path={"/admin/tools?source=" + source} filters={[keywordFilter, enabledFilter]}
         selectedId={selected?.id} onSelect={setSelected} columns={[["name", "工具名称"], ["id", "工具 ID"], ["description", "用途"], ["enabled", "启用状态"], ["approval_policy", "审批策略"]]} />
     </Panel>,
-  }))} />{selected ? <ToolEditor key={String(selected.id) + version} item={selected} onSaved={() => {
+  }))} /><AdminDrawer open={selected !== null} title={`工具详情 · ${selected?.name ?? ""}`} onClose={() => setSelected(null)}>{selected && <ToolEditor key={String(selected.id) + version} item={selected} onSaved={() => {
     void api<{ item: AdminItem }>(`/admin/tools/${selected.id}`).then(data => { setSelected(data.item); setVersion(value => value + 1); });
-  }} /> : <Panel title="工具配置"><p>请先选择工具。</p></Panel>}</div>;
+  }} />}</AdminDrawer></div>;
 }
 
 const mcpFields: FieldSpec[] = [
@@ -54,14 +54,14 @@ const mcpFields: FieldSpec[] = [
 
 export function McpPage() {
   const [selected, setSelected] = useState<AdminItem | null>(null);
+  const [editing, setEditing] = useState(false);
   const [version, setVersion] = useState(0);
   const [result, setResult] = useState<unknown>(null);
   const action = useAdminAction();
-  return <div className="admin-page-stack"><Panel title="MCP 服务列表"><ListPanel key={version} path="/admin/mcp" title="MCP 服务列表" filters={[keywordFilter, enabledFilter]}
-    selectedId={selected?.id} onSelect={item => { setSelected(item); setResult(null); }}
+  return <div className="admin-page-stack"><Panel title="MCP 服务列表" actions={<button className="button primary" onClick={() => { setSelected(null); setResult(null); setEditing(true); }}>新增连接</button>}><ListPanel key={version} path="/admin/mcp" title="MCP 服务列表" filters={[keywordFilter, enabledFilter]}
+    selectedId={selected?.id} onSelect={item => { setSelected(item); setResult(null); setEditing(true); }}
     columns={[["name", "名称"], ["transport", "协议"], ["url", "服务 URL"], ["enabled", "启用状态"], ["runtime_status", "连接状态"], ["last_checked", "最近检查"]]} />
-    <button className="button secondary" onClick={() => { setSelected(null); setResult(null); }}>新增连接</button>
-  </Panel><div className="admin-two-column"><Panel title={selected ? "连接配置" : "新增连接"}>
+  </Panel><AdminDrawer open={editing} title={selected ? "MCP 连接详情" : "新增 MCP 连接"} onClose={() => { if (!action.busy) { setEditing(false); setSelected(null); } }}><div className="admin-page-stack"><Panel title="连接配置">
     <p className="muted">{selected?.credential_configured ? "已保存凭据，留空保留。" : "尚未保存凭据。"}</p>
     <AdminForm key={selected?.id ?? "new"} label="MCP 连接配置" item={selected ?? { transport: "streamable_http", auth_type: "none", header_name: "Authorization", enabled: true }} fields={mcpFields}
       onSave={async data => { const response = await save(selected ? `/admin/mcp/${selected.id}` : "/admin/mcp", data, selected ? "PUT" : "POST"); setSelected(response.item); setVersion(value => value + 1); }} />
@@ -73,10 +73,10 @@ export function McpPage() {
     }, label + "完成。")}>{label}</button>)}
     {selected && <button className="button danger" disabled={action.busy} onClick={() => {
       if (window.confirm("确认删除此连接及同步的工具绑定？")) void action.run(async () => {
-        await api(`/admin/mcp/${selected.id}`, { method: "DELETE" }); setSelected(null); setVersion(value => value + 1);
+        await api(`/admin/mcp/${selected.id}`, { method: "DELETE" }); setSelected(null); setEditing(false); setVersion(value => value + 1);
       }, "MCP 连接已删除。");
     }}>删除连接</button>}</div>{action.feedback}<JsonDetail title="执行结果" value={result} />
-  </Panel></div></div>;
+  </Panel></div></AdminDrawer>{!editing && action.feedback}</div>;
 }
 
 export function AgentsPage() {
@@ -86,14 +86,14 @@ export function AgentsPage() {
   return <div className="admin-page-stack"><AdminTabs label="智能体类别" items={([['primary', '主助手'], ['business', '业务子助手']] as const).map(([category, title]) => ({
     title, content: <Panel title={title + "列表"}><ListPanel key={version} path={"/admin/agents?category=" + category} title={title + "列表"} filters={[keywordFilter, enabledFilter]}
       onSelect={setSelected} selectedId={selected?.id} columns={[["name", "名称"], ["id", "智能体 ID"], ["model_id", "模型"], ["enabled", "启用状态"], ["knowledge_base_ids", "知识库绑定"], ["tool_ids", "工具绑定"]]} /></Panel>,
-  }))} /><Panel title="智能体配置">{selected ? <AdminForm key={String(selected.id) + version} label="智能体配置" item={selected} fields={[
+  }))} /><AdminDrawer open={selected !== null} title={`智能体配置 · ${selected?.name ?? ""}`} onClose={() => setSelected(null)}>{selected && <AdminForm key={String(selected.id) + version} label="智能体配置" item={selected} fields={[
     { name: "name", label: "智能体名称", required: true },
     { name: "model_id", label: "模型服务", type: "select", options: models.data?.items.map(item => [String(item.id), String(item.name)]), required: true },
     { name: "prompt", label: "提示词", type: "textarea", required: true, help: "变量支持 {user_info}、{time} 和 {messages}。" },
     { name: "knowledge_base_ids", label: "绑定知识库 ID", type: "ids", help: bindingHelp },
     { name: "tool_ids", label: "绑定工具 ID", type: "ids", help: bindingHelp }, { name: "enabled", label: "启用智能体", type: "checkbox" },
-  ]} onSave={async data => { const result = await save(`/admin/agents/${selected.id}`, data); setSelected(result.item); setVersion(value => value + 1); }} /> : <p>请先选择智能体。</p>}
-  </Panel></div>;
+  ]} onSave={async data => { const result = await save(`/admin/agents/${selected.id}`, data); setSelected(result.item); setVersion(value => value + 1); }} />}
+  </AdminDrawer></div>;
 }
 
 const settingFields: Record<string, FieldSpec[]> = {
@@ -110,15 +110,17 @@ function SettingEditor({ kind, title }: { kind: string; title: string }) {
   const state = useAdminData<{ items: AdminItem[] }>("/admin/settings?kind=" + kind + "&page_size=100");
   const [selectedId, setSelectedId] = useState<string | number | null>(null);
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [result, setResult] = useState<unknown>(null);
   const action = useAdminAction();
-  const selected = creating ? null : state.data?.items.find(item => item.id === selectedId) ?? state.data?.items[0];
+  const selected = creating ? null : state.data?.items.find(item => item.id === selectedId);
   return <Panel title={title}>
     {state.error && <p role="alert" className="notice error">{state.error}</p>}{state.loading && <p>正在加载配置…</p>}
-    {state.data && <><DataTable label={title} items={state.data.items} columns={[["name", "名称"], ["id", "配置 ID"], ["enabled", "启用状态"]]} selectedId={selected?.id} onSelect={item => { setSelectedId(item.id); setCreating(false); }} />
-      {kind !== "feishu" && <button className="button secondary" onClick={() => { setCreating(true); setResult(null); }}>新增配置</button>}
+    {state.data && <><DataTable label={title} items={state.data.items} columns={[["name", "名称"], ["id", "配置 ID"], ["enabled", "启用状态"]]} selectedId={selected?.id} onSelect={item => { setSelectedId(item.id); setCreating(false); setEditing(true); }} />
+      {(kind !== "feishu" || !state.data.items.length) && <button className="button primary admin-create-button" onClick={() => { setCreating(true); setResult(null); setEditing(true); }}>{kind === "feishu" ? "配置飞书审批" : "新增配置"}</button>}
+      <AdminDrawer open={editing} title={creating ? `新增${title}` : title} onClose={() => { if (!action.busy) { setEditing(false); setSelectedId(null); setCreating(false); } }}>
       <p className="muted">{selected && (selected.api_key_configured || selected.app_secret_configured || selected.secret_configured) ? "凭据已配置，留空保留。" : "凭据尚未配置。"}</p>
-      <AdminForm key={String(selected?.id ?? "new") + String(state.data.items.find(item => item.id === selected?.id)?.updated_at ?? "")} label={title} item={selected ?? { name: "", config: {}, enabled: false }} fields={settingFields[kind]}
+      <AdminForm key={String(selected?.id ?? "new") + String(state.data.items.find(item => item.id === selected?.id)?.updated_time ?? "")} label={title} item={selected ?? { name: "", config: {}, enabled: false }} fields={settingFields[kind]}
         onSave={async data => {
           const result = await save(selected ? `/admin/settings/${selected.id}` : "/admin/settings", { ...data, kind }, selected ? "PUT" : "POST");
           setSelectedId(result.item.id); setCreating(false); state.reload();
@@ -127,6 +129,7 @@ function SettingEditor({ kind, title }: { kind: string; title: string }) {
         const result = await api<{ success: boolean; error_message?: string }>(`/admin/settings/${selected.id}/test`, { method: "POST" }); setResult(result);
         if (!result.success) throw new Error(result.error_message);
       }, "连接测试通过。")}>测试连接</button>}{action.feedback}{result !== null && <JsonDetail title="连接测试结果" value={result} />}
+      </AdminDrawer>
     </>}
   </Panel>;
 }

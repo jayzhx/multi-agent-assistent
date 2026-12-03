@@ -14,24 +14,40 @@ import {
   type TextareaHTMLAttributes,
 } from "react";
 import { useAdminCanLeave, useAdminDraft, useAdminDraftMemory } from "./admin-shell";
+import { Dialog } from "../../components/ui";
+
+export function AdminDrawer({ open, title, onClose, children }: {
+  open: boolean; title: string; onClose: () => void; children: ReactNode;
+}) {
+  const canLeave = useAdminCanLeave();
+  if (!open) return null;
+  return <Dialog open title={title} className="admin-drawer" onClose={() => {
+    if (canLeave()) onClose();
+  }}>{children}</Dialog>;
+}
 
 export function Panel({
   title,
   description,
+  actions,
   children,
 }: {
   title: string;
   description?: string;
+  actions?: ReactNode;
   children: ReactNode;
 }) {
   const id = useId();
   return (
     <section className="panel admin-panel stack" aria-labelledby={id}>
       <header className="admin-panel-heading">
-        <h2 className="section-heading" id={id}>
-          {title}
-        </h2>
-        {description && <p className="muted">{description}</p>}
+        <div>
+          <h2 className="section-heading" id={id}>
+            {title}
+          </h2>
+          {description && <p className="muted">{description}</p>}
+        </div>
+        {actions && <div className="admin-panel-actions">{actions}</div>}
       </header>
       {children}
     </section>
@@ -416,9 +432,11 @@ export function DraftForm({
 export function AdminTabs({
   label,
   items,
+  disabled = false,
 }: {
   label: string;
   items: { title: string; content: ReactNode }[];
+  disabled?: boolean;
 }) {
   const id = useId();
   const [active, setActive] = useState(0);
@@ -459,6 +477,7 @@ export function AdminTabs({
             type="button"
             className={active === index ? "tab active" : "tab"}
             role="tab"
+            disabled={disabled}
             key={title}
             id={id + "-tab-" + index}
             aria-selected={active === index}

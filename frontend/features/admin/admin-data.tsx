@@ -2,7 +2,10 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api, errorMessage } from "../../lib/api";
+import { adminCellLabel, money, orderTypeLabels } from "../../lib/format";
 import { useAdminCanLeave, useAdminDraft } from "./admin-shell";
+import { StatusBadge } from "../../components/ui";
+import { ChevronLeft, ChevronRight, RefreshCw, Search } from "lucide-react";
 
 export type AdminItem = { id: string | number; [key: string]: unknown };
 export type ListResult = { items: AdminItem[]; pagination?: { total: number; page: number; page_size: number } };
@@ -12,7 +15,7 @@ export type FieldSpec = {
   required?: boolean; options?: [string, string][]; help?: string; readOnly?: boolean;
 };
 
-export function useAdminData<T>(path: string | null) {
+export function useAdminData<T>(path: string | null, refreshKey = 0) {
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(Boolean(path));
   const [error, setError] = useState("");
@@ -30,7 +33,7 @@ export function useAdminData<T>(path: string | null) {
       if (!controller.signal.aborted) setError(errorMessage(error));
     }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [path, revision]);
+  }, [path, revision, refreshKey]);
   return { data, loading, error, reload };
 }
 
@@ -71,9 +74,15 @@ export function DataTable({ items, columns, onSelect, selectedId, label }: {
   const canLeave = useAdminCanLeave();
   return <div className="table-wrap admin-table-wrap" role="region" aria-label={label} tabIndex={0}>
     <table className="data-table admin-table" aria-label={label}>
-      <thead><tr>{columns.map(([key, label]) => <th scope="col" key={key}>{label}</th>)}{onSelect && <th scope="col">操作</th>}</tr></thead>
+      <thead><tr>{columns.map(([key, label]) => <th scope="col" key={key} className={key === "total_amount" ? "admin-cell-number" : undefined}>{label}</th>)}{onSelect && <th scope="col">操作</th>}</tr></thead>
       <tbody>{items.map(item => <tr key={item.id} aria-selected={item.id === selectedId}>
-        {columns.map(([key]) => <td key={key}>{formatValue(item[key])}</td>)}
+        {columns.map(([key]) => <td key={key} className={key === "total_amount" ? "admin-cell-number" : undefined}>
+          {key === "order_type" ? orderTypeLabels[String(item.order_type)] ?? formatValue(item.order_type)
+            : key === "total_amount" && item.total_amount != null && Number.isFinite(Number(item.total_amount)) ? money(Number(item.total_amount))
+            : key === "status" && item.order_type ? <StatusBadge status={item.status as string | number} />
+            : key === "enabled" && typeof item.enabled === "boolean" ? <span className={`badge ${item.enabled ? "success" : "neutral"}`}>{item.enabled ? "已启用" : "已停用"}</span>
+            : formatValue(adminCellLabel(item, key))}
+        </td>)}
         {onSelect && <td><button type="button" className="button secondary small" onClick={() => { if (item.id === selectedId || canLeave()) onSelect(item); }}>查看</button></td>}
       </tr>)}</tbody>
     </table>
@@ -130,31 +139,32 @@ export function AdminForm({ label, fields, item = {}, onSave, submitLabel = "保
   }
   return <form aria-label={label} className="stack" onSubmit={submit} onChange={() => markDirty()}>
     <div className="admin-form-fields">{fields.map(spec => <Field key={spec.name} spec={spec} defaultValue={item[spec.name]} />)}</div>
-    {children}{action.feedback}<button className="button primary" type="submit" disabled={action.busy}>{action.busy ? "处理中…" : submitLabel}</button>
+    {children}{action.feedback}<button className="button primary admin-save-button" type="submit" disabled={action.busy}>{action.busy ? "处理中…" : submitLabel}</button>
   </form>;
 }
 
-export function ListPanel({ path, columns, filters = [], onSelect, selectedId, title }: {
-  path: string; columns: [string, string][]; filters?: FieldSpec[]; onSelect?: (item: AdminItem) => void; selectedId?: string | number | null; title: string;
+export function ListPanel({ path, columns, filters = [], onSelect, selectedId, title, refreshKey = 0 }: {
+  path: string; columns: [string, string][]; filters?: FieldSpec[]; onSelect?: (item: AdminItem) => void; selectedId?: string | number | null; title: string; refreshKey?: number;
 }) {
   const [query, setQuery] = useState<Filters>({});
   const [page, setPage] = useState(1);
   const params = new URLSearchParams({ ...query, page: String(page), page_size: "20" });
-  const state = useAdminData<ListResult>(path + (path.includes("?") ? "&" : "?") + params);
+  const state = useAdminData<ListResult>(path + (path.includes("?") ? "&" : "?") + params, refreshKey);
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setPage(1);
     setQuery(Object.fromEntries(Array.from(new FormData(event.currentTarget).entries()).filter(([, value]) => value !== "")) as Filters);
   }
   const total = state.data?.pagination?.total ?? 0;
-  return <div className="stack">
+  return <div className="stack admin-list-content">
     {!!filters.length && <form className="admin-filter-fields" aria-label={title + "筛选"} onSubmit={search}>
       {filters.map(spec => <Field key={spec.name} spec={spec} />)}
-      <button className="button secondary" type="submit">查询</button>
+      <div className="admin-filter-actions"><button className="button secondary" type="submit"><Search size={16} aria-hidden="true" />查询</button></div>
     </form>}
     {state.error && <p className="notice error" role="alert">{state.error}</p>}
     {state.loading ? <p role="status">正在加载…</p> : state.data && <DataTable items={state.data.items} columns={columns} label={title} onSelect={onSelect} selectedId={selectedId} />}
-    <div className="toolbar"><button type="button" className="button secondary small" onClick={state.reload}>刷新列表</button>
-      {state.data?.pagination && <><span>共 {total} 条 · 第 {page} 页</span><button className="button secondary small" disabled={page <= 1} onClick={() => setPage(value => value - 1)}>上一页</button><button className="button secondary small" disabled={page * 20 >= total} onClick={() => setPage(value => value + 1)}>下一页</button></>}
+    <div className="admin-list-footer"><div className="admin-list-summary"><button type="button" className="button secondary small" disabled={state.loading} onClick={state.reload}><RefreshCw size={14} aria-hidden="true" />刷新列表</button>
+      {state.data?.pagination && <span>共 {total} 条记录</span>}</div>
+      {state.data?.pagination && <nav className="admin-list-pagination" aria-label={title + "分页"}><button type="button" className="button secondary small" disabled={page <= 1 || state.loading} onClick={() => setPage(value => value - 1)} aria-label="上一页"><ChevronLeft size={16} aria-hidden="true" /></button><span>第 {page} / {Math.max(1, Math.ceil(total / 20))} 页</span><button type="button" className="button secondary small" disabled={page * 20 >= total || state.loading} onClick={() => setPage(value => value + 1)} aria-label="下一页"><ChevronRight size={16} aria-hidden="true" /></button></nav>}
     </div>
   </div>;
 }

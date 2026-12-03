@@ -1,0 +1,87 @@
+/* 标题栏与正文共用同一分栏；收起时保留居中阅读宽度。 */
+.workspace-canvas { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.workspace-topbar-main { display: flex; align-items: center; justify-content: space-between; width: 100%; min-width: 0; gap: 12px; }
+.workspace-body.is-chat-workspace { --travel-panel-width: clamp(340px, 34%, 480px); height: 100dvh; min-height: 0; padding: 10px 10px 0; }
+.is-chat-workspace .workspace-canvas { min-height: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--surface); }
+.is-chat-workspace .workspace-main { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.is-chat-workspace > .workspace-footer { flex-shrink: 0; min-height: 32px; padding: 8px 12px; margin: 0; border: 0; }
+.workspace-topbar.conversation-topbar { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; height: 56px; min-height: 56px; padding: 0; }
+.has-docked-panel .conversation-topbar { grid-template-columns: minmax(0, 1fr) var(--travel-panel-width); }
+.conversation-topbar .workspace-topbar-main { height: 100%; padding: 0 64px 0 24px; gap: 16px; }
+.has-docked-panel .conversation-topbar .workspace-topbar-main { padding-right: 24px; }
+.conversation-topbar .topbar-breadcrumb { flex: 1; min-width: 0; gap: 10px; }
+.conversation-topbar .conversation-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; line-height: 1.5; letter-spacing: 0; }
+.workspace-panel-toolbar { height: 100%; display: flex; align-items: center; padding: 0 58px 0 14px; border-left: 1px solid var(--line); background: var(--bg); }
+.workspace-panel-tab { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 6px 12px; background: var(--surface-muted); border-radius: 8px; font-size: 13px; font-weight: 500; }
+.workspace-topbar-actions { display: flex; align-items: center; gap: 16px; }
+.workspace-topbar .chat-panel-toggle { position: relative; width: 38px; height: 38px; padding: 8px; min-height: 38px; border-color: transparent; }
+.workspace-topbar.conversation-topbar .chat-panel-toggle { position: absolute; right: 14px; top: 9px; }
+.workspace-topbar .chat-panel-toggle.is-active { color: var(--primary); background: var(--primary-soft); }
+.chat-panel-indicator { position: absolute; right: 6px; top: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--warning); }
+.chat-layout { flex: 1; height: auto; min-height: 0; overflow: hidden; }
+.chat-layout.has-travel-panel { display: grid; grid-template-columns: minmax(0, 1fr) var(--travel-panel-width); }
+.chat-layout .chat-primary { --chat-gutter: 32px; height: 100%; min-height: 0; max-height: none; overflow: hidden; }
+.chat-layout .chat-feed { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.chat-layout .messages,
+.chat-layout .chat-composer-area { width: 100%; max-width: 1024px; margin-inline: auto; padding-inline: var(--chat-gutter); }
+.chat-layout .chat-composer-area { flex: 0 0 auto; margin-top: 0; max-width: none; max-height: 65%; padding-top: 14px; scrollbar-gutter: stable; scrollbar-width: thin; }
+.chat-layout .chat-composer-area > * { width: 100%; max-width: 960px; margin-inline: auto; }
+.chat-layout .chat-composer { border-radius: 18px; }
+.chat-layout .pending-banner { width: calc(100% - var(--chat-gutter) - var(--chat-gutter)); max-width: 960px; margin: 8px auto; padding: 8px 12px; flex-shrink: 0; }
+.chat-layout .pending-banner small { display: none; }
+.chat-layout.is-empty .chat-feed { flex: 1; align-items: center; min-height: 0; }
+.chat-layout.is-empty .chat-composer-area { flex: 0 0 auto; }
+.travel-panel-region { min-width: 0; min-height: 0; }
+.travel-sidebar { height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; border-left: 1px solid var(--line); background: var(--bg); padding: 0 20px 20px; }
+.travel-sidebar-heading h2 { font-size: 16px; font-weight: 600; }
+.travel-sidebar-heading > p,
+.travel-section-heading p { color: var(--muted); font-size: 11px; margin-top: 3px; }
+.travel-panel-section { padding-block: 20px; border-bottom: 1px solid var(--line); }
+.travel-panel-section:last-child { border-bottom: 0; padding-bottom: 0; }
+.travel-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+.travel-section-heading h3 { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; }
+.travel-pending-summary { display: grid; gap: 14px; overflow-wrap: anywhere; }
+.travel-pending-summary > strong { font-size: 13px; }
+.travel-pending-summary > p { font-size: 12px; color: var(--muted); white-space: pre-wrap; }
+.travel-pending-summary dl { display: grid; gap: 9px; margin: 0; font-size: 12px; }
+.travel-pending-summary dl > div { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 8px; }
+.travel-pending-summary dd { text-align: right; }
+.travel-pending-summary .button { width: 100%; }
+.travel-panel-empty,
+.travel-panel-hint { color: var(--muted); font-size: 12px; line-height: 1.7; }
+.travel-sidebar .notice { margin-bottom: 10px; padding: 10px; font-size: 12px; }
+.travel-sidebar .travel-refresh { width: 32px; height: 32px; min-height: 32px; padding: 6px; }
+.travel-order { display: block; padding: 12px; margin-top: 10px; border: 1px solid var(--line); border-radius: 9px; color: var(--text); text-decoration: none; background: var(--surface); }
+.travel-order:hover { border-color: var(--line-strong); background: var(--surface-muted); }
+.travel-order-heading { display: flex; align-items: center; gap: 9px; }
+.travel-order-icon { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; background: var(--primary-soft); color: var(--primary); flex-shrink: 0; }
+.travel-order-heading > div { flex: 1; min-width: 0; }
+.travel-order-heading strong { display: block; font-size: 12px; font-weight: 600; }
+.travel-order-heading small { display: block; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
+.travel-order-heading > svg { color: var(--muted); }
+.travel-order-state { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.travel-order-state > strong { font-size: 13px; font-variant-numeric: tabular-nums; font-weight: 600; }
+.travel-order-state .badge { font-size: 11px; padding: 3px 7px; }
+.travel-order > p { font-size: 11px; color: var(--muted); margin-top: 8px; }
+.travel-all-orders { margin-top: 14px; font-size: 12px; }
+.travel-execution-section .execution-log { border-top: 0; }
+.travel-sidebar .log-entries { max-height: none; overflow: visible; }
+.travel-sidebar .execution-log > summary { font-size: 12px; }
+.travel-panel-dialog { position: fixed; inset: 0 0 0 auto; margin: 0; width: min(390px, 100%); max-width: 100%; height: 100dvh; max-height: 100dvh; border: 0; border-left: 1px solid var(--line); border-radius: 0; padding: 20px; }
+.travel-panel-dialog > .dialog-heading { position: sticky; top: -20px; z-index: 1; padding-block: 10px; margin-top: -10px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.travel-panel-dialog > .dialog-heading h2 { font-size: 18px; }
+.travel-panel-dialog .travel-sidebar { height: auto; overflow: visible; border: 0; padding: 0; background: var(--surface); }
+.travel-panel-dialog .travel-panel-section:first-child { padding-top: 0; }
+@media (max-width: 767px) {
+  .workspace-body.is-chat-workspace { padding: 0; }
+  .is-chat-workspace .workspace-canvas { border: 0; border-radius: 0; }
+  .conversation-topbar .workspace-topbar-main { padding-left: 12px; padding-right: 58px; gap: 8px; }
+  .conversation-topbar .topbar-breadcrumb { gap: 6px; }
+  .conversation-topbar .conversation-title { font-size: 13px; }
+  .conversation-topbar .mobile-session-button { padding-inline: 8px; }
+  .chat-layout .chat-primary { --chat-gutter: 16px; }
+  .workspace-topbar-actions { gap: 8px; }
+  .workspace-topbar .chat-panel-toggle { width: 40px; height: 40px; min-height: 40px; }
+  .workspace-topbar.conversation-topbar .chat-panel-toggle { top: 8px; right: 10px; }
+  .travel-panel-dialog .travel-refresh { width: 40px; height: 40px; min-height: 40px; }
+}

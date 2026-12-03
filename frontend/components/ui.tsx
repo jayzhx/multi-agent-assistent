@@ -80,12 +80,12 @@ export function EmptyState({
     </div>
   );
 }
-export function StatusBadge({ status }: { status: string }) {
-  const tone = ["confirmed", "succeeded", "approved"].includes(status)
+export function StatusBadge({ status }: { status: string | number }) {
+  const tone = [3, "confirmed", "succeeded", "approved"].includes(status)
     ? "success"
-    : ["failed", "rejected"].includes(status)
+    : [5, "failed", "rejected"].includes(status)
       ? "danger"
-      : ["pending", "processing"].includes(status)
+      : [1, 2, "pending", "processing"].includes(status)
         ? "warning"
         : "neutral";
   return (
@@ -141,11 +141,13 @@ export function Dialog({
   title,
   children,
   onClose,
+  className,
 }: {
   open: boolean;
   title: string;
   children: ReactNode;
   onClose: () => void;
+  className?: string;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -164,7 +166,7 @@ export function Dialog({
   return (
     <dialog
       ref={dialogRef}
-      className="dialog"
+      className={className ? `dialog ${className}` : "dialog"}
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();

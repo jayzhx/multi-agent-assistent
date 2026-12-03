@@ -53,6 +53,38 @@ test("422 字段错误可以安全转换为可读文字", async () => {
   }
 });
 
+test("产品导入错误保留工作表、行号和字段详情", async () => {
+  const originalFetch = globalThis.fetch;
+  const detail = { message: "产品导入校验未通过，整批未写入。", error_count: 1,
+    errors: [{ sheet: "hotel_products", row: 8, field: "price", message: "价格不能为负数" }] };
+  try {
+    globalThis.fetch = async () => Response.json({ detail }, { status: 422 });
+    await assert.rejects(api("/admin/products/import?filename=products.xlsx&dry_run=true", { method: "POST" }), error => {
+      assert.ok(error instanceof ApiError);
+      assert.equal(error.status, 422);
+      assert.equal(error.message, detail.message);
+      assert.deepEqual(error.details, detail);
+      return true;
+    });
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("产品文件按二进制上传并保留同源身份", async () => {
+  const originalFetch = globalThis.fetch;
+  const file = new File(["xlsx contents"], "广州产品.xlsx");
+  try {
+    globalThis.fetch = async (url, options) => {
+      assert.equal(url, "/api/admin/products/import?filename=products.xlsx&dry_run=true");
+      assert.equal(options.body, file);
+      assert.equal(options.credentials, "include");
+      assert.equal(options.headers["Content-Type"], "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+      return Response.json({ valid: true, dry_run: true });
+    };
+    await api("/admin/products/import?filename=products.xlsx&dry_run=true", { method: "POST", body: file,
+      headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" } });
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("非 JSON 的网关故障不会泄露 HTML 错误页", async () => {
   const originalFetch = globalThis.fetch;
   try {

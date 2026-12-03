@@ -7,7 +7,6 @@ import {
   ArrowRight,
   CarFront,
   Hotel,
-  MapPinned,
   Plane,
   RefreshCw,
   Search,
@@ -29,7 +28,6 @@ export const serviceIcons = {
   flight: Plane,
   hotel: Hotel,
   car: CarFront,
-  trip: MapPinned,
 };
 export function OrderList() {
   const params = useSearchParams();
@@ -83,7 +81,7 @@ export function OrderList() {
       <PageHeader
         eyebrow="每一份安排，清晰可见"
         title="我的订单"
-        description="管理你的航班、酒店、租车与本地游安排。"
+        description="管理你的航班、酒店与租车安排。"
         actions={
           <button
             className="button secondary"
@@ -119,11 +117,11 @@ export function OrderList() {
                 onChange={(event) => change("status", event.target.value)}
               >
                 <option value="">全部状态</option>
-                <option value="pending">待处理</option>
-                <option value="processing">处理中</option>
-                <option value="confirmed">已确认</option>
-                <option value="cancelled">已取消</option>
-                <option value="failed">处理失败</option>
+                <option value="1">待审批</option>
+                <option value="2">预订中</option>
+                <option value="3">已确认</option>
+                <option value="4">已取消</option>
+                <option value="5">处理失败</option>
               </select>
             </label>
           </div>
@@ -166,7 +164,7 @@ export function OrderList() {
                   >
                     <div className="order-identity">
                       <span
-                        className={`service-icon ${order.order_type === "hotel" ? "purple" : order.order_type === "car" ? "green" : order.order_type === "trip" ? "orange" : "blue"}`}
+                        className={`service-icon ${order.order_type === "hotel" ? "purple" : order.order_type === "car" ? "green" : "blue"}`}
                       >
                         <Icon size={23} aria-hidden="true" />
                       </span>
@@ -175,7 +173,7 @@ export function OrderList() {
                           {orderTypeLabels[order.order_type] ?? "出行订单"}
                         </strong>
                         <span>{order.order_no}</span>
-                        <small>创建于 {dateTime(order.created_at)}</small>
+                        <small>创建于 {dateTime(order.created_time)}</small>
                       </div>
                     </div>
                     <div className="order-dates">
@@ -185,7 +183,7 @@ export function OrderList() {
                       )}
                     </div>
                     <strong className="order-amount">
-                      {money(order.total_amount_minor, order.currency)}
+                      {money(order.total_amount)}
                     </strong>
                     <StatusBadge status={order.status} />
                     <ArrowRight size={17} aria-hidden="true" />

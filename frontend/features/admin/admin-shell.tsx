@@ -23,6 +23,7 @@ import { adminGroups, adminModules, isAdminModule } from "./modules";
 import { api, errorMessage } from "../../lib/api";
 import { useAuth } from "../auth/auth-provider";
 import { AuthForm } from "../auth/auth-form";
+import { ThemeToggle } from "../../components/theme-toggle";
 
 const registerDraft = createContext<(form: string, dirty: boolean) => void>(
   () => {},
@@ -199,10 +200,11 @@ export function AdminShell({ children }: { children: ReactNode }) {
                     "管理后台"
                   )}
                 </p>
-                <span className="badge success admin-preview-badge">
+                <div className="admin-topbar-actions"><span className="badge success admin-preview-badge">
                   <CircleAlert size={15} aria-hidden="true" />
                   管理员 · {user?.username}
                 </span>
+                <ThemeToggle /></div>
               </div>
             </div>
             <main className="admin-content" id="admin-content" tabIndex={-1}>

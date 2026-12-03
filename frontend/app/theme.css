@@ -1,0 +1,139 @@
+.button.theme-toggle {
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 7px;
+  flex-shrink: 0;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.button.theme-toggle:hover {
+  color: var(--primary);
+  background: var(--primary-soft);
+  border-color: var(--line-strong);
+}
+.admin-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.button.auth-theme-toggle {
+  position: fixed;
+  top: 20px;
+  right: 24px;
+  z-index: 2;
+}
+
+/* 明暗主题共用布局，只映射无花果紫的语义颜色。 */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #17141c;
+  --surface: #211c29;
+  --surface-muted: #272130;
+  --sidebar: #1d1824;
+  --text: #f1edf6;
+  --muted: #b4a9c0;
+  --primary: #c2a5e2;
+  --primary-hover: #d3b9ed;
+  --primary-soft: #30263d;
+  --line: #3a3045;
+  --line-strong: #62516f;
+  --success: #95d4ad;
+  --warning: #edc28a;
+  --danger: #f0a3b1;
+  --purple: #c2a5e2;
+  --focus: #c2a5e2;
+}
+[data-theme="dark"] ::selection {
+  background: #513b66;
+  color: #f1edf6;
+}
+[data-theme="dark"] :is(input, textarea)::placeholder {
+  color: var(--muted);
+}
+[data-theme="dark"] :is(input, textarea, select):hover {
+  border-color: var(--line-strong);
+}
+[data-theme="dark"] :is(.button.primary, .brand-mark, .admin-brand-icon, .sidebar-sessions .new-chat-button) {
+  color: #24172f;
+}
+[data-theme="dark"] :is(.button.secondary, .skip-link, .workspace-topbar, .chat-page-heading .badge, .suggestion-card, .chat-composer, .message-bubble, .dialog, .auth-page) {
+  background: var(--surface);
+}
+[data-theme="dark"] .sidebar-sessions .new-chat-button {
+  background: var(--primary);
+}
+[data-theme="dark"] :is(.workspace-nav a:hover, .workspace-nav a.active, .admin-nav-link:hover, .admin-nav-link[aria-current="page"], .session-item:hover, .sidebar-account button:hover, .avatar, .message.user .message-avatar) {
+  background: var(--primary-soft);
+}
+[data-theme="dark"] .conversation-aside {
+  background: var(--bg);
+}
+[data-theme="dark"] :is(.topbar-breadcrumb > svg:first-child, .suggestion-card > svg:last-child, .order-item > svg) {
+  color: var(--muted);
+}
+[data-theme="dark"] .chat-composer:focus-within {
+  box-shadow: 0 0 0 3px #c2a5e21a;
+}
+[data-theme="dark"] .order-item:hover {
+  background: var(--surface-muted);
+}
+[data-theme="dark"] .dialog::backdrop {
+  background: #0d0913b3;
+}
+[data-theme="dark"] .button.danger {
+  background: #96364c;
+  color: #fff;
+}
+[data-theme="dark"] .button.danger:hover:not(:disabled) {
+  background: #ad435c;
+}
+[data-theme="dark"] :is(.badge.warning, .nav-count, .pending-banner) {
+  color: var(--warning);
+  background: #3a2d20;
+  border-color: #705333;
+}
+[data-theme="dark"] .badge.success {
+  background: #21362d;
+}
+[data-theme="dark"] .badge.danger {
+  background: #3d2330;
+}
+[data-theme="dark"] .notice.error {
+  color: var(--danger);
+  background: #3d2330;
+  border-color: #70404e;
+}
+[data-theme="dark"] .notice.warning {
+  color: var(--warning);
+  background: #3a2d20;
+  border-color: #705333;
+}
+[data-theme="dark"] .notice.success {
+  color: var(--success);
+  background: #21362d;
+  border-color: #3d6652;
+}
+[data-theme="dark"] .message.failed .message-bubble {
+  border-color: #70404e;
+}
+[data-theme="dark"] .timeline li:last-child .timeline-point {
+  box-shadow: 0 0 0 4px #202d43;
+}
+
+/* 处理过程继续使用蓝色，仅适配夜间表面与文字，不改变流程样式和行为。 */
+[data-theme="dark"] :is(.message.assistant .message-bubble, .response-flow, .streaming-indicator) {
+  --text: #e5edfc;
+  --surface-muted: #202736;
+  --primary: #a3c3fa;
+  --muted: #aab9d2;
+  --line: #39475e;
+  --danger: #f0a3b1;
+  --focus: #a3c3fa;
+}
+[data-theme="dark"] .message-markdown code {
+  background: var(--surface-muted);
+}

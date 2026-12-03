@@ -1,8 +1,9 @@
 export type AuthUser = {
   id: number;
   username: string;
-  passenger_id: string;
-  created_at: string;
+  status: number;
+  roles: number;
+  created_time: string;
 };
 export type AuthPayload = { authenticated?: boolean; user?: AuthUser };
 export type HistoryItem = {
@@ -25,7 +26,7 @@ export type ChatSession = {
   session_id: string;
   title: string;
   message_count: number;
-  updated_at: string;
+  updated_time: string;
 };
 export type SessionPayload = {
   session_id: string;
@@ -55,41 +56,22 @@ export type PendingPayload = {
   enabled?: boolean;
   message?: string;
 };
-export type OrderType = "flight" | "hotel" | "car" | "trip";
+export type OrderType = "flight" | "hotel" | "car";
 export type Order = {
   id: number;
   order_no: string;
   order_type: OrderType;
-  total_amount_minor: number;
-  currency: string;
-  status: string;
-  supplier_confirmation_no?: string | null;
+  total_amount: number;
+  status: number;
   service_start_at?: string | null;
   service_end_at?: string | null;
-  created_at: string;
+  created_time: string;
 };
 export type OrderDetail = Order & {
-  supplier_name: string;
-  updated_at: string;
-  confirmed_at?: string;
-  cancelled_at?: string;
+  updated_time: string;
+  confirmed_time?: string | null;
+  cancelled_time?: string | null;
   detail: Record<string, unknown> | null;
-  segments: Record<string, unknown>[];
-  passengers: Record<string, unknown>[];
-  status_history: {
-    from_status: string;
-    to_status: string;
-    reason: string;
-    operator_type: string;
-    created_at: string;
-  }[];
-  supplier_attempts: {
-    operation: string;
-    status: string;
-    error_message?: string;
-    created_at: string;
-    completed_at?: string;
-  }[];
 };
 export type PaginationData = { total: number; page: number; page_size: number };
 export type OrderListPayload = { orders: Order[]; pagination: PaginationData };

@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
+import "./theme.css";
 import { AuthProvider } from "../features/auth/auth-provider";
+import { restoreTheme } from "../lib/theme";
 
 export const metadata: Metadata = {
   title: "旅程 · AI 出行工作台",
@@ -14,7 +16,10 @@ export default function RootLayout({
   children: ReactNode;
 }>) {
   return (
-    <html lang="zh-CN">
+    <html lang="zh-CN" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: `(${restoreTheme.toString()})();` }} />
+      </head>
       <body>
         <AuthProvider>{children}</AuthProvider>
       </body>

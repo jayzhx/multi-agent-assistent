@@ -6,11 +6,8 @@ import {
   ArrowDown,
   ArrowUpRight,
   CarFront,
-  ChevronDown,
   Hotel,
   MapPinned,
-  MessageSquare,
-  Plus,
   Send,
   ShieldCheck,
   Sparkles,
@@ -19,10 +16,10 @@ import {
 import { useWorkspace } from "./workspace-provider";
 import { useAuth } from "../auth/auth-provider";
 import { Dialog, Notice, Spinner } from "../../components/ui";
-import { ExecutionLog } from "./execution-log";
 import { MessageContent } from "./message-content";
-import { SessionPicker } from "./session-picker";
 import { ResponseFlow } from "./response-flow";
+import { useChatPanel } from "./chat-panel-provider";
+import { TravelSidebar } from "./travel-sidebar";
 
 const suggestions = [
   {
@@ -30,41 +27,34 @@ const suggestions = [
     title: "找一班好航班",
     detail: "查询国内航班与改签政策",
     prompt: "我想查询国内航班，请帮我确认需要提供哪些出行信息。",
-    color: "blue",
   },
   {
     icon: Hotel,
     title: "住得舒心一点",
     detail: "挑选酒店，安排入住",
     prompt: "帮我推荐适合出行的酒店，请先了解我的目的地、日期和预算。",
-    color: "purple",
   },
   {
     icon: CarFront,
     title: "让出发更自由",
     detail: "查询租车与取还车安排",
     prompt: "我想了解租车服务，请帮我规划取车、还车和车型选择。",
-    color: "green",
   },
   {
     icon: MapPinned,
     title: "发现城市精彩",
     detail: "咨询本地游与出行体验",
-    prompt: "帮我安排一次本地游，请先了解我的目的地和兴趣。",
-    color: "orange",
+    prompt: "我想咨询本地游建议，请先了解我的目的地和兴趣。",
   },
 ];
 export function ChatWorkspace() {
   const workspace = useWorkspace();
   const { user } = useAuth();
+  const panel = useChatPanel();
   const [draft, setDraft] = useState("");
-  const [sessionPickerOpen, setSessionPickerOpen] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const followRef = useRef(true);
-  const selected = workspace.sessions.find(
-    (session) => session.session_id === workspace.sessionId,
-  );
   const previousSession = useRef("");
   useEffect(() => {
     if (
@@ -102,19 +92,8 @@ export function ChatWorkspace() {
     inputRef.current?.focus();
   };
   return (
-    <div className="chat-layout">
+    <div className={`chat-layout ${workspace.messages.length === 0 ? "is-empty" : ""} ${panel.open && panel.isDocked ? "has-travel-panel" : ""}`}>
       <section className="chat-primary">
-        <header className="chat-page-heading">
-          <div>
-            <p className="eyebrow">一起，规划下一程</p>
-            <h1>出行助手</h1>
-          </div>
-          <span className="badge neutral">
-            <Sparkles size={14} aria-hidden="true" />
-            多智能体协同
-          </span>
-          <button className="button secondary mobile-session-button" onClick={() => setSessionPickerOpen(true)}><MessageSquare size={16} aria-hidden="true" />会话</button>
-        </header>
         {workspace.error && (
           <div className="chat-notice">
             <Notice>
@@ -140,6 +119,7 @@ export function ChatWorkspace() {
           </Link>
         )}
         <div
+          id="chat-feed"
           className="chat-feed"
           onScroll={(event) => {
             const element = event.currentTarget;
@@ -164,38 +144,6 @@ export function ChatWorkspace() {
                 <br className="desktop-only" />
                 从出发到抵达，把每个细节安排得更妥当。
               </p>
-              <div className="suggestion-grid">
-                {suggestions.map(
-                  ({ icon: Icon, title, detail, prompt, color }) => (
-                    <button
-                      className="suggestion-card"
-                      key={title}
-                      onClick={() => choosePrompt(prompt)}
-                      disabled={workspace.busy}
-                    >
-                      <span className={`service-icon ${color}`}>
-                        <Icon size={22} aria-hidden="true" />
-                      </span>
-                      <span>
-                        <strong>{title}</strong>
-                        <small>{detail}</small>
-                      </span>
-                      <ArrowUpRight size={16} aria-hidden="true" />
-                    </button>
-                  ),
-                )}
-              </div>
-              <button
-                className="policy-prompt"
-                onClick={() =>
-                  choosePrompt(
-                    "我想了解出行政策和常见问题，请问你可以帮助解答哪些内容？",
-                  )
-                }
-              >
-                也可以问我出行政策与常见问题{" "}
-                <ArrowUpRight size={14} aria-hidden="true" />
-              </button>
             </div>
           ) : (
             <div className="messages">
@@ -277,6 +225,22 @@ export function ChatWorkspace() {
               </button>
             </div>
           </form>
+          {workspace.messages.length === 0 && !workspace.loading && (
+            <div className="chat-quick-start">
+            <div className="suggestion-grid" aria-label="出行需求快捷入口">
+              {suggestions.map(({ icon: Icon, title, detail, prompt }) => (
+                <button className="suggestion-card" key={title} title={detail}
+                  onClick={() => choosePrompt(prompt)} disabled={workspace.busy}>
+                  <Icon size={17} aria-hidden="true" />
+                  <strong>{title}</strong>
+                </button>
+              ))}
+            </div>
+            <button className="policy-prompt" onClick={() => choosePrompt("我想了解出行政策和常见问题，请问你可以帮助解答哪些内容？")}>
+              出行政策与常见问题<ArrowUpRight size={14} aria-hidden="true" />
+            </button>
+            </div>
+          )}
           <div className="composer-help">
             <span>Enter 发送 · Shift + Enter 换行</span>
             <button
@@ -298,37 +262,13 @@ export function ChatWorkspace() {
           )}
         </div>
       </section>
-      <aside className="conversation-aside" aria-label="会话与执行记录">
-        <div className="conversation-aside-heading">
-          <h2>我的会话</h2>
-          <button
-            className="button icon-button secondary"
-            aria-label="新建会话"
-            title="新建会话"
-            disabled={workspace.busy || workspace.loading}
-            onClick={() => void workspace.newSession()}
-          >
-            <Plus size={19} aria-hidden="true" />
-          </button>
-        </div>
-        <SessionPicker />
-        <div className="conversation-context">
-          <p className="eyebrow">当前会话</p>
-          <strong>{selected?.title || "新的出行对话"}</strong>
-          <p>查询、预订与确认操作会在本次对话中连续处理。</p>
-          <ExecutionLog />
-        </div>
-        <details className="conversation-help">
-          <summary>
-            使用小提示
-            <ChevronDown size={15} aria-hidden="true" />
-          </summary>
-          <p>
-            提供目的地、日期和人数，会让推荐更准确。批准预订前，请核对旅客、日期与金额。
-          </p>
-        </details>
-      </aside>
-      <Dialog open={sessionPickerOpen} title="我的会话" onClose={() => setSessionPickerOpen(false)}><SessionPicker onSelect={() => setSessionPickerOpen(false)} /><ExecutionLog /></Dialog>
+      <div id="travel-panel-region" className="travel-panel-region" hidden={!panel.open}>
+        {panel.open && (panel.isDocked
+          ? <TravelSidebar key={user?.id} showHeading={false} />
+          : <Dialog open title="出行辅助" className="travel-panel-dialog" onClose={panel.close}>
+              <TravelSidebar key={user?.id} showHeading={false} onNavigate={panel.close} />
+            </Dialog>)}
+      </div>
     </div>
   );
 }

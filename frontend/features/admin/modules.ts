@@ -2,6 +2,7 @@ import {
   BookOpen,
   Bot,
   ClipboardList,
+  Package,
   Plug,
   ScrollText,
   Settings,
@@ -14,6 +15,11 @@ export const adminModules = {
     title: "知识库管理",
     description: "查看知识库、文档解析与索引，配置检索参数和智能体绑定。",
     icon: BookOpen,
+  },
+  products: {
+    title: "产品管理",
+    description: "上传产品 Excel，预校验航班、酒店和租车资料，确认后批量入库。",
+    icon: Package,
   },
   users: {
     title: "用户管理",
@@ -55,7 +61,7 @@ export const adminModules = {
 export type AdminModule = keyof typeof adminModules;
 
 export const adminGroups = [
-  { title: "业务与内容", modules: ["knowledge", "users", "orders"] },
+  { title: "业务与内容", modules: ["knowledge", "products", "users", "orders"] },
   { title: "能力与集成", modules: ["tools", "mcp", "agents"] },
   { title: "系统治理", modules: ["settings", "audit"] },
 ] as const satisfies readonly {
