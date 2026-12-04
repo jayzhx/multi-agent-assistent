@@ -589,7 +589,7 @@ FAQ 是文档，业务表是结构化记录，两者原始形态不同，但这�
 
 当前核心知识库文件是：
 
-- `docs/faq/shenzhen_faq.md`
+- `docs/faq/travel_faq.md`
 
 它配合 `backend/app/rag/faq_config.yaml` 被 `backend/app/rag` 和 `backend/app/rag` 读取，最终写入 `faq_collection`。
 
