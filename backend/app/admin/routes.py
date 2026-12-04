@@ -14,6 +14,7 @@ from backend.app.admin.storage import audit, get_resource, paginate, resource_li
 from backend.app.core.auth_manager import get_user_from_token
 from backend.app.db.database import get_connection
 from backend.app.services.order_service import get_order_detail
+from backend.app.core.agent_policy import PRIMARY_READ_TOOLS, agent_tool_allowed
 
 
 def require_admin(request: Request):
@@ -71,15 +72,21 @@ def validate_resource(resource_type, data, previous=None):
     if resource_type in ("knowledge", "tools"):
         verify_ids("agents", item["agent_ids"])
     if resource_type == "tools":
+        if any(not agent_tool_allowed(agent_id, previous["id"]) for agent_id in item["agent_ids"]):
+            raise HTTPException(400, "工具绑定超出助手职责范围，主助手仅支持 FAQ、订单和待审批只读查询。")
         if item["input_schema"].get("type", "object") != "object":
             raise HTTPException(422, "工具参数 Schema 必须为 object。")
         if previous.get("source") == "builtin" and item["input_schema"] != previous["input_schema"]:
             raise HTTPException(400, "内置工具参数由函数定义，不能通过管理页面变更。")
         if previous["id"] in WRITE_TOOLS and item["approval_policy"] != "always":
             raise HTTPException(400, "订单写入工具必须始终审批。")
+        if previous["id"] in PRIMARY_READ_TOOLS and item["approval_policy"] != "never":
+            raise HTTPException(400, "FAQ、订单和待审批查询为只读工具，不应触发审批。")
     if resource_type == "agents":
         verify_ids("knowledge", item["knowledge_base_ids"])
         verify_ids("tools", item["tool_ids"])
+        if any(not agent_tool_allowed(previous["id"], tool_id) for tool_id in item["tool_ids"]):
+            raise HTTPException(400, "工具绑定超出当前助手职责范围，旅游资料检索和业务操作请绑定子助手。")
         model = get_resource("settings", item["model_id"])
         if model.get("kind") != "model":
             raise HTTPException(400, "请选择模型服务。")

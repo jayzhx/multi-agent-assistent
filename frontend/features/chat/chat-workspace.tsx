@@ -113,7 +113,7 @@ export function ChatWorkspace() {
             <ShieldCheck size={20} aria-hidden="true" />
             <span>
               <strong>有一项出行操作待你确认</strong>
-              <small>核对业务内容后，决定是否执行</small>
+              <small>可继续查询订单或待审批内容，核对后再决定是否执行</small>
             </span>
             <ArrowUpRight size={19} aria-hidden="true" />
           </Link>

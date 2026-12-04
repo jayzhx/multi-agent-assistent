@@ -11,10 +11,8 @@ from backend.app.core.state import State
 from backend.app.core.logger import logger
 from backend.app.core.utils import (
   create_tool_node_with_fallback,
-  flight_info_to_string,
   create_entry_node,
 )
-from backend.app.agents.tools.flights import fetch_user_flight_information
 # Import guardrail agents
 from backend.app.agents.guardrails.guardrail_agents import (
     jailbreak_guardrail_agent,
@@ -61,10 +59,8 @@ builder = StateGraph(State)
 settings = get_settings()
 
 def user_info(state: State, config: RunnableConfig):
-  # Fetch user flight information
-  flight_info = fetch_user_flight_information.invoke(input={}, config=config)
-  user_info_str = flight_info_to_string(flight_info)
-  return {"user_info": user_info_str, "knowledge_search_count": 0}
+  # 保留节点名称以兼容已有检查点，具体业务数据由对应助手按需查询。
+  return {"user_info": "", "knowledge_search_count": 0}
 
 builder.add_node("fetch_user_info", user_info)
 
@@ -104,7 +100,7 @@ def guardrail_check(state: State, config: RunnableConfig):
     if not relevance_result.is_relevant:
         logger.warning(f"⚠️ Irrelevant input detected: {relevance_result.reasoning}")
         return {
-            "messages": [AIMessage(content="抱歉，我目前只能协助处理航班、酒店、租车、行程推荐及相关政策问题。")],
+            "messages": [AIMessage(content="抱歉，我目前可协助处理系统使用、FAQ、订单与审批查询，以及航班、酒店、租车和行程咨询。")],
             "guardrail_blocked": True,
         }
         
@@ -274,10 +270,8 @@ def route_book_excursion(state: State) -> Literal[
   route = tools_condition(state)
   if route == END:
       return END
-  tool_calls = state["messages"][-1].tool_calls
-  if all(not requires_approval(tc["name"]) for tc in tool_calls):
-      return "book_excursion_safe_tools"
-  return "book_excursion_sensitive_tools"
+  # 行程助手只咨询，异常写入在只读节点拒绝，不能先生成审批。
+  return "book_excursion_safe_tools"
 
 builder.add_conditional_edges("book_excursion_safe_tools", route_excursion_tools)
 builder.add_conditional_edges("book_excursion_sensitive_tools", route_excursion_tools)
@@ -313,7 +307,8 @@ def route_primary_assistant(state: State) -> Literal[
       elif tool_name == ToBookExcursion.__name__:
           return "enter_book_excursion"
       else:
-          return "primary_assistant_sensitive_tools" if any(requires_approval(call["name"]) for call in tool_calls) else "primary_assistant_tools"
+           # 主助手仅有只读查询，越权工具直接返回职责错误，不创建审批。
+           return "primary_assistant_tools"
   return "primary_assistant"
 
 builder.add_conditional_edges(

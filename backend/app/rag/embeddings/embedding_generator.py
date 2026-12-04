@@ -10,12 +10,14 @@ if settings.EMBEDDING_BASE_URL:
     embeddings = OpenAIEmbeddings(
         model=settings.EMBEDDING_MODEL,
         openai_api_key=settings.EMBEDDING_API_KEY,
-        openai_api_base=settings.EMBEDDING_BASE_URL
+        openai_api_base=settings.EMBEDDING_BASE_URL,
+        check_embedding_ctx_length=False
     )
 else:
     embeddings = OpenAIEmbeddings(
         model=settings.EMBEDDING_MODEL,
-        openai_api_key=settings.EMBEDDING_API_KEY
+        openai_api_key=settings.EMBEDDING_API_KEY,
+        check_embedding_ctx_length=False
     )
 
 def generate_embedding(content: Union[str, List[str]]) -> Union[List[float], List[List[float]]]:

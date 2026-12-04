@@ -32,7 +32,7 @@ except ImportError as e:
 
 
 FLOW_NODES = {
-    "fetch_user_info": "读取出行资料",
+    "fetch_user_info": "读取会话上下文",
     "guardrail_check": "检查出行需求",
     "primary_assistant": "旅程助手分析需求",
     "update_flight": "航班助手处理",
@@ -47,6 +47,7 @@ FLOW_NODES = {
 }
 ANSWER_NODES = {"primary_assistant", "update_flight", "book_hotel", "book_car_rental", "book_excursion"}
 FLOW_TOOLS = {
+    "search_faq": "查询相关材料", "fetch_pending_action": "查询待审批内容",
     "search_knowledge": "检索知识库",
     "fetch_user_flight_information": "读取已有航班信息", "search_flights": "查询航班",
     "lookup_policy": "检索出行政策", "fetch_user_orders": "查询我的订单", "fetch_order_detail": "读取订单详情",
@@ -174,6 +175,9 @@ async def process_user_message(session_data, user_message, emit=None):
     config = graph_config(session_data)
     try:
         async with session_lock(config["configurable"].get("thread_id")):
+            if WEB_APP_AVAILABLE and await asyncio.to_thread(get_pending_action, session_data["session_id"]):
+                from backend.app.services.readonly_chat import process_readonly_query
+                return await process_readonly_query(session_data, user_message, emit=emit)
             previous = await asyncio.to_thread(multi_agentic_graph.get_state, config)
             if WEB_APP_AVAILABLE:
                 blocked = recover_processing_action(session_data["session_id"], previous)
@@ -181,8 +185,6 @@ async def process_user_message(session_data, user_message, emit=None):
                     return blocked
             if sensitive_node(previous):
                 return await save_graph_approval(session_data, previous, emit)
-            if WEB_APP_AVAILABLE and get_pending_action(session_data["session_id"]):
-                return WAITING_MESSAGE
             # 模型回复失败后先恢复尚未完成的节点，避免从 START 重跑已执行工具。
             if getattr(previous, "next", ()):
                 await asyncio.to_thread(multi_agentic_graph.invoke, None, config)

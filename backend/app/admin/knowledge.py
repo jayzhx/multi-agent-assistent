@@ -163,6 +163,17 @@ def delete_knowledge_index(knowledge_id):
         raise HTTPException(503, "向量索引删除失败，知识库已保留，请稍后重试。") from error
 
 
+def available_knowledge_cities():
+    """读取已启用且完成索引的文档城市元数据。"""
+    with get_connection(rows_as_dict=True) as conn:
+        rows = conn.execute("""SELECT DISTINCT btrim(d.city) AS city
+            FROM knowledge_doc d JOIN config_resources k ON k.id=d.knowledge_id
+            WHERE k.resource_type='knowledge' AND k.data->>'status'='active'
+              AND d.index_status='completed' AND btrim(d.city)<>''
+            ORDER BY city""").fetchall()
+    return [row["city"] for row in rows]
+
+
 def search_chunks(knowledge_ids, query, top_k=5, city=None, *, previous_queries=()):
     if knowledge_ids is not None and not knowledge_ids:
         return []

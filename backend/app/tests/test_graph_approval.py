@@ -94,7 +94,9 @@ class GraphApprovalTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.executed, [])
         self.assertFalse(any(isinstance(msg, ToolMessage) for msg in self.snapshot().values["messages"]))
         original = get_pending_action(self.session["session_id"])
-        reply = await chat_service.process_user_message(self.session, "订好了吗？")
+        with patch("backend.app.services.readonly_chat.process_readonly_query",
+                   new=AsyncMock(return_value="当前业务仍在等待审批，尚未执行。")):
+            reply = await chat_service.process_user_message(self.session, "订好了吗？")
         self.assertIn("审批", reply)
         self.assertEqual(len(self.model_inputs), 1)
         self.assertEqual(original, get_pending_action(self.session["session_id"]))

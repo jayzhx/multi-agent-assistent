@@ -108,3 +108,25 @@ class KnowledgeVectorTests(unittest.TestCase):
         self.assertTrue(all(isinstance(text, str) for batch in requests for text in batch))
         self.assertTrue(all(len(batch) <= 10 for batch in requests))
         self.assertEqual(set(requested_models), {"knowledge-text-embedding"})
+
+
+class FAQEmbeddingTests(unittest.TestCase):
+    def test_faq_embedding_service_receives_text_for_queries_and_documents(self):
+        from backend.app.rag.embeddings.embedding_generator import generate_embedding
+
+        def send(client, request, **kwargs):
+            payload = json.loads(request.content)
+            texts = payload["input"] if isinstance(payload["input"], list) else [payload["input"]]
+            if not all(isinstance(text, str) for text in texts):
+                return httpx.Response(400, request=request, json={
+                    "error": {"message": "input must be an array of strings", "type": "invalid_request_error"}})
+            return httpx.Response(200, request=request, json={
+                "object": "list", "model": "custom-embedding", "usage": {"prompt_tokens": 1, "total_tokens": 1},
+                "data": [{"object": "embedding", "index": index, "embedding": [1.0, 0.0, 0.0]}
+                         for index, _ in enumerate(texts)]})
+
+        with patch.object(Config, "USE_LOCAL_EMBEDDINGS", False), \
+                patch.object(httpx.Client, "send", new=send):
+            self.assertEqual(generate_embedding("系统如何使用？"), [1.0, 0.0, 0.0])
+            self.assertEqual(generate_embedding(["在哪里查看订单？", "在哪里确认审批？"]),
+                             [[1.0, 0.0, 0.0], [1.0, 0.0, 0.0]])

@@ -75,7 +75,7 @@ def search_faq(
     query: str,
     limit: int = 2,
 ) -> List[Dict]:
-    """根据自然语言查询搜索 FAQ 条目。"""
+    """查询本系统的功能、操作指引和通用基础政策 FAQ；不用于读取实时产品、订单或审批状态。"""
     candidate_limit = max(limit * 20, 100)
     search_results = faq_vectordb.search(query, limit=candidate_limit)
 

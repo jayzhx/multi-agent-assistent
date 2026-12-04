@@ -32,6 +32,7 @@ class Config:
     EMBEDDING_BASE_URL: str = environ.get("EMBEDDING_BASE_URL", environ.get("OPENAI_BASE_URL", ""))
     EMBEDDING_MODEL: str = environ.get("EMBEDDING_MODEL", "text-embedding-3-small")
     KNOWLEDGE_EMBEDDING_MODEL: str = environ.get("KNOWLEDGE_EMBEDDING_MODEL") or EMBEDDING_MODEL
+    USE_LOCAL_EMBEDDINGS: bool = environ.get("USE_LOCAL_EMBEDDINGS", "false").lower() == "true"
 
     DATA_PATH: str = environ.get("DATA_PATH", "backend/app/data/sample")
     LOG_LEVEL: str = environ.get("LOG_LEVEL", "DEBUG")

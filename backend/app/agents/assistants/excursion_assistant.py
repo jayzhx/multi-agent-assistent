@@ -2,10 +2,6 @@ from backend.app.agents.tools.lookup import RETRIEVAL_INSTRUCTIONS, search_knowl
 from datetime import datetime
 from langchain_core.prompts import ChatPromptTemplate
 from backend.app.agents.tools import (
-    search_trip_recommendations,
-    book_excursion,
-    update_excursion,
-    cancel_excursion,
     fetch_order_detail,
     fetch_user_orders,
 )
@@ -35,8 +31,8 @@ excursion_prompt = ChatPromptTemplate.from_messages(
 ).partial(time=datetime.now())
 
 # 行程助手工具
-book_excursion_safe_tools = [search_knowledge, search_trip_recommendations, fetch_user_orders, fetch_order_detail, CompleteOrEscalate]
-book_excursion_sensitive_tools = [book_excursion, update_excursion, cancel_excursion]
+book_excursion_safe_tools = [search_knowledge, fetch_user_orders, fetch_order_detail, CompleteOrEscalate]
+book_excursion_sensitive_tools = []
 book_excursion_tools = book_excursion_safe_tools + book_excursion_sensitive_tools
 
 # 创建行程助手可执行对象

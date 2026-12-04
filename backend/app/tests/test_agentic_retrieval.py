@@ -42,12 +42,12 @@ class AgenticRetrievalTests(unittest.TestCase):
             return {"messages": AIMessage(content="", tool_calls=[
                 {"id": f"search-{len(results)}", "name": "search_knowledge", "args": {"query": query}}])}
         builder = StateGraph(State)
-        builder.add_node("primary_assistant", assistant)
-        builder.add_node("primary_assistant_tools", tool_node([]))
-        builder.add_edge(START, "primary_assistant")
-        builder.add_conditional_edges("primary_assistant", lambda state: "primary_assistant_tools"
+        builder.add_node("book_hotel", assistant)
+        builder.add_node("book_hotel_safe_tools", tool_node([]))
+        builder.add_edge(START, "book_hotel")
+        builder.add_conditional_edges("book_hotel", lambda state: "book_hotel_safe_tools"
                                      if state["messages"][-1].tool_calls else END)
-        builder.add_edge("primary_assistant_tools", "primary_assistant")
+        builder.add_edge("book_hotel_safe_tools", "book_hotel")
         return builder.compile(checkpointer=MemorySaver())
 
     def config(self):
@@ -82,14 +82,14 @@ class AgenticRetrievalTests(unittest.TestCase):
 
     def test_runtime_does_not_query_before_model_decides(self):
         state = {"messages": [HumanMessage(content="上海旅游")], "user_info": ""}
-        runtime = assistant_runnable("primary_assistant", None, state)
+        runtime = assistant_runnable("book_hotel", None, state)
         runtime.first.invoke(state)
         self.assertEqual(self.queries, [])
         names = [item["function"]["name"] for item in runtime.last.kwargs["tools"]]
         self.assertIn("search_knowledge", names)
 
     def test_catalog_upgrade_preserves_later_unbinding(self):
-        agent = get_resource("agents", "agent-primary_assistant", private=True)
+        agent = get_resource("agents", "agent-book_hotel", private=True)
         try:
             self.assertIn("search_knowledge", agent["tool_ids"])
             save_resource("agents", {"tool_ids": [name for name in agent["tool_ids"] if name != "search_knowledge"]},
@@ -119,12 +119,12 @@ class AgenticRetrievalTests(unittest.TestCase):
             save_resource("tools", item, resource_id=item["id"])
 
     def test_existing_agent_upgrade_keeps_custom_prompt_and_other_bindings(self):
-        agent = get_resource("agents", "agent-primary_assistant", private=True)
+        agent = get_resource("agents", "agent-book_hotel", private=True)
         try:
             with get_connection() as conn:
                 conn.execute("""UPDATE config_resources SET data=(data-'knowledge_tool_version') ||
                     jsonb_build_object('prompt','管理员自定义提示词','tool_ids','["fetch_user_orders"]'::jsonb)
-                    WHERE id='agent-primary_assistant'"""
+                    WHERE id='agent-book_hotel'"""
                 )
             seed_catalog()
             updated = get_resource("agents", agent["id"])

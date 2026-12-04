@@ -5,6 +5,8 @@ from langchain_core.tools import BaseTool
 from backend.app.admin.storage import save_resource
 from backend.app.core.settings import get_settings
 from backend.app.db.database import get_connection
+from backend.app.core.agent_policy import PRIMARY_READ_TOOLS, agent_tool_allowed
+from psycopg.types.json import Jsonb
 
 
 AGENTS = {
@@ -55,7 +57,8 @@ def seed_catalog():
                 'tool_ids', CASE WHEN data->'tool_ids' ? 'search_knowledge' THEN data->'tool_ids'
                                 ELSE COALESCE(data->'tool_ids','[]'::jsonb) || '["search_knowledge"]'::jsonb END,
                 'knowledge_tool_version', 1)
-                WHERE resource_type='agents' AND id=%s AND NOT (data ? 'knowledge_tool_version')""",
+                WHERE resource_type='agents' AND id=%s AND id!='agent-primary_assistant'
+                  AND NOT (data ? 'knowledge_tool_version')""",
                 ("agent-" + agent_id,))
     for name, item in tools.items():
         save_resource("tools", {"name": name, "description": item.description,
@@ -82,6 +85,7 @@ def seed_catalog():
                 COALESCE(data->'agent_ids', '[]'::jsonb) - 'agent-primary_assistant'),
                 updated_time=CURRENT_TIMESTAMP WHERE resource_type='tools' AND id='search_flights'
                 AND data->'agent_ids' ? 'agent-primary_assistant'""")
+    upgrade_agent_architecture()
     save_resource("settings", {"kind": "model", "name": "默认模型服务", "base_url": settings.OPENAI_BASE_URL or "https://api.openai.com/v1",
                   "model": settings.OPENAI_MODEL, "api_key": settings.OPENAI_API_KEY, "enabled": True},
                   resource_id="model-default", seed=True)
@@ -89,3 +93,34 @@ def seed_catalog():
                   "approval_code": settings.FEISHU_APPROVAL_CODE, "applicant_user_id": settings.FEISHU_APPLICANT_USER_ID,
                   "form_field_id": settings.FEISHU_FORM_FIELD_ID, "app_secret": settings.FEISHU_APP_SECRET,
                   "enabled": settings.FEISHU_ENABLED}, resource_id="feishu", seed=True)
+
+
+def upgrade_agent_architecture():
+    from backend.app.agents.assistants.primary_assistant import normalize_primary_prompt
+    with get_connection(rows_as_dict=True) as conn:
+        for agent_id, additions in (("primary_assistant", ("search_faq", "fetch_pending_action")),
+                                    ("update_flight", ("fetch_user_flight_information",)), ("book_excursion", ())):
+            resource_id = "agent-" + agent_id
+            marker = "primary_architecture_version" if agent_id == "primary_assistant" else "business_architecture_version"
+            row = conn.execute("""SELECT data FROM config_resources WHERE resource_type='agents'
+                AND id=%s FOR UPDATE""", (resource_id,)).fetchone()
+            if not row or row["data"].get(marker) == 1:
+                continue
+            data = row["data"]
+            tool_ids = [name for name in data.get("tool_ids", []) if agent_tool_allowed(agent_id, name)]
+            for name in additions:
+                if name not in tool_ids:
+                    tool_ids.append(name)
+            data.update(tool_ids=tool_ids, **{marker: 1})
+            if agent_id == "primary_assistant":
+                data["prompt"] = normalize_primary_prompt(data.get("prompt", ""))
+                conn.execute("""UPDATE config_resources SET data=jsonb_set(data, '{approval_policy}', '"never"'::jsonb)
+                    WHERE resource_type='tools' AND id=ANY(%s)""", (list(PRIMARY_READ_TOOLS),))
+            conn.execute("UPDATE config_resources SET data=%s,updated_time=CURRENT_TIMESTAMP WHERE id=%s",
+                         (Jsonb(data), resource_id))
+            # 在同一事务内同步双向工具绑定，后续启动不覆盖管理员主动解绑。
+            conn.execute("""UPDATE config_resources SET data=jsonb_set(data, '{agent_ids}',
+                CASE WHEN id=ANY(%s) THEN (COALESCE(data->'agent_ids','[]'::jsonb)-%s) || %s::jsonb
+                     ELSE COALESCE(data->'agent_ids','[]'::jsonb)-%s END)
+                WHERE resource_type='tools' AND (id=ANY(%s) OR data->'agent_ids' ? %s)""",
+                (tool_ids, resource_id, Jsonb([resource_id]), resource_id, tool_ids, resource_id))

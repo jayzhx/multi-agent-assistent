@@ -83,7 +83,7 @@ def build_booking_detail(tool_name: str, args: Dict[str, Any]) -> Dict[str, Any]
         with conn.cursor() as cursor:
             if tool_name == "book_flight":
                 product_id = int(args["flight_id"])
-                product = get_product(cursor, "flight", product_id)
+                product = get_product(cursor, "flight", product_id, for_update=False)
                 cursor.execute(
                     """
                     SELECT flight_no, departure_airport, arrival_airport,
@@ -107,7 +107,7 @@ def build_booking_detail(tool_name: str, args: Dict[str, Any]) -> Dict[str, Any]
 
             if tool_name == "book_hotel":
                 product_id = int(args["hotel_id"])
-                product = get_product(cursor, "hotel", product_id)
+                product = get_product(cursor, "hotel", product_id, for_update=False)
                 cursor.execute(
                     """
                     SELECT p.name, hp.location, hp.checkin_date,
@@ -141,7 +141,7 @@ def build_booking_detail(tool_name: str, args: Dict[str, Any]) -> Dict[str, Any]
 
             if tool_name == "book_car_rental":
                 product_id = int(args["rental_id"])
-                product = get_product(cursor, "car", product_id)
+                product = get_product(cursor, "car", product_id, for_update=False)
                 cursor.execute(
                     """
                     SELECT p.name, cp.location, cp.vehicle_class

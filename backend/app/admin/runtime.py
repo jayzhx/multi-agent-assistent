@@ -8,6 +8,7 @@ from fastapi import HTTPException
 from backend.app.admin.storage import audit, get_resource, resource_list
 from backend.app.db.database import get_connection
 from backend.app.core.settings import get_settings
+from backend.app.core.agent_policy import PRIMARY_READ_TOOLS, agent_tool_allowed
 
 
 def schema_model(schema, name="McpArguments"):
@@ -42,6 +43,8 @@ def apply_settings():
 
 def requires_approval(tool_name):
     from backend.app.admin.catalog import WRITE_TOOLS
+    if tool_name in PRIMARY_READ_TOOLS:
+        return False
     if tool_name in WRITE_TOOLS:
         return True
     try:
@@ -53,6 +56,8 @@ def requires_approval(tool_name):
 
 def check_tool_enabled(tool_name, agent_id=None):
     if agent_id:
+        if not agent_tool_allowed(agent_id, tool_name):
+            raise ValueError("该工具超出当前助手职责范围，请交由对应业务助手处理。")
         agent = get_resource("agents", agent_id)
         if not agent.get("enabled") or tool_name not in agent.get("tool_ids", []):
             raise ValueError("智能体已停用或工具绑定已变更，原审批操作不能执行。")
@@ -95,15 +100,28 @@ def mcp_tools():
     return results
 
 
-def assistant_runnable(agent_id, original, state):
+def assistant_runnable(agent_id, original, state, *, read_only=False):
     from langchain_core.messages import AIMessage
     from langchain_core.prompts import ChatPromptTemplate
     from langchain_core.runnables import RunnableLambda
     from langchain_openai import ChatOpenAI
     from backend.app.admin.catalog import agent_components, builtin_tools
+    from backend.app.agents.assistants.primary_assistant import (
+        PRIMARY_INSTRUCTIONS, READ_ONLY_INSTRUCTIONS, normalize_primary_prompt, tourism_city_scope,
+    )
     try:
         agent = get_resource("agents", "agent-" + agent_id)
     except HTTPException:
+        if read_only:
+            from backend.app.agents.assistants.assistant_base import llm
+            from backend.app.agents.assistants.primary_assistant import primary_assistant_tools
+            prompt = ChatPromptTemplate.from_messages([
+                ("system", PRIMARY_INSTRUCTIONS + READ_ONLY_INSTRUCTIONS +
+                 "\n旅游攻略城市范围说明：{tourism_city_scope}\n当前时间：{time}。"),
+                ("placeholder", "{messages}"),
+            ]).partial(time=datetime.now, tourism_city_scope=tourism_city_scope)
+            return prompt | llm.bind_tools([item for item in primary_assistant_tools
+                                           if getattr(item, "name", "") in PRIMARY_READ_TOOLS])
         return original
     if not agent["enabled"]:
         return RunnableLambda(lambda _: AIMessage(content="该智能体已停用，请联系管理员。"))
@@ -113,28 +131,44 @@ def assistant_runnable(agent_id, original, state):
     _, original_tools = agent_components(agent_id)
     builtin = builtin_tools()
     configs = {item["id"]: item for item in resource_list("tools")}
+    def allowed(tool_name):
+        return agent_tool_allowed(agent_id, tool_name) and (not read_only or tool_name in PRIMARY_READ_TOOLS)
     tools = [builtin[tool_id].copy(update={"description": configs[tool_id]["description"]})
-             for tool_id in agent["tool_ids"] if tool_id in builtin and configs[tool_id]["enabled"]]
+             for tool_id in agent["tool_ids"] if tool_id in builtin and configs[tool_id]["enabled"] and allowed(tool_id)]
     # 保留委派与返回控制工具，业务工具按管理员绑定装配。
-    tools.extend(item for item in original_tools if getattr(item, "name", getattr(item, "__name__", "")) not in builtin)
+    tools.extend(item for item in original_tools
+                 if getattr(item, "name", getattr(item, "__name__", "")) not in builtin
+                 and allowed(getattr(item, "name", getattr(item, "__name__", ""))))
     tools.extend({"type": "function", "function": {"name": item["id"], "description": item["description"] or item["name"],
                    "parameters": item["input_schema"]}} for item in configs.values()
                  if item.get("source") == "mcp" and item["id"] in agent["tool_ids"] and item.get("enabled")
+                  and allowed(item["id"])
                  and get_resource("mcp", item["mcp_id"]).get("enabled"))
     from backend.app.agents.tools.lookup import RETRIEVAL_INSTRUCTIONS
-    instructions = "" if RETRIEVAL_INSTRUCTIONS in agent["prompt"] else RETRIEVAL_INSTRUCTIONS
-    if state.get("knowledge_search_count", 0) >= 4:
+    prompt_text = agent["prompt"]
+    if agent_id == "primary_assistant":
+        prompt_text = normalize_primary_prompt(prompt_text)
+        instructions = "" if PRIMARY_INSTRUCTIONS in prompt_text else "\n平台职责规则（优先于旧版职责说明）：" + PRIMARY_INSTRUCTIONS
+        if "{tourism_city_scope}" not in prompt_text:
+            instructions += "\n旅游攻略城市范围说明：{tourism_city_scope}"
+    else:
+        instructions = "" if RETRIEVAL_INSTRUCTIONS in prompt_text else RETRIEVAL_INSTRUCTIONS
+    if read_only:
+        instructions += READ_ONLY_INSTRUCTIONS
+    if agent_id != "primary_assistant" and state.get("knowledge_search_count", 0) >= 4:
         tools = [item for item in tools if getattr(item, "name", "") != "search_knowledge"]
         instructions += "\n本次请求已达到知识库检索上限，请直接综合已有资料回答并说明信息不足之处。"
-    prompt = ChatPromptTemplate.from_messages([("system", agent["prompt"] + instructions),
-                                             ("placeholder", "{messages}")]).partial(time=datetime.now())
+    prompt = ChatPromptTemplate.from_messages([("system", prompt_text + instructions),
+                                             ("placeholder", "{messages}")]).partial(time=datetime.now)
+    if agent_id == "primary_assistant":
+        prompt = prompt.partial(tourism_city_scope=tourism_city_scope)
     model = ChatOpenAI(model=setting["model"], api_key=setting.get("api_key") or "unused",
                        base_url=setting["base_url"], extra_body={"enable_thinking": False}, temperature=1,
                        max_tokens=get_settings().MAX_TOKENS)
     return prompt | (model.bind_tools(tools) if tools else model)
 
 
-def tool_node(original_tools):
+def tool_node(original_tools, *, read_only=False):
     from hashlib import sha256
     from langchain_core.messages import AIMessage, ToolMessage
     from langchain_core.runnables import RunnableLambda
@@ -147,15 +181,18 @@ def tool_node(original_tools):
         calls = state["messages"][-1].tool_calls
         node = config.get("metadata", {}).get("langgraph_node", "")
         agent_id = node.removesuffix("_safe_tools").removesuffix("_sensitive_tools")
-        if node in {"primary_assistant_tools", "primary_assistant_sensitive_tools"}:
+        if read_only or node in {"primary_assistant_tools", "primary_assistant_sensitive_tools"}:
             agent_id = "primary_assistant"
         registry = {item.name: item for item in original_tools if hasattr(item, "name")}
         registry.update(builtin_tools())
-        registry.update({item.name: item for item in mcp_tools()})
+        if agent_id != "primary_assistant":
+            registry.update({item.name: item for item in mcp_tools()})
         results = []
         search_count = state.get("knowledge_search_count", 0)
         for call in calls:
             try:
+                if read_only and call["name"] not in PRIMARY_READ_TOOLS:
+                    raise ValueError("待审批期间仅支持 FAQ、订单和待审批只读查询。")
                 check_tool_enabled(call["name"], "agent-" + agent_id if call["name"] != "CompleteOrEscalate" else None)
                 if call["name"] == "search_knowledge":
                     if search_count >= 4:

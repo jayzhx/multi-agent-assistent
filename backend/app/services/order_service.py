@@ -30,10 +30,10 @@ def get_user_by_passenger_id(cursor, passenger_id: str) -> Dict[str, Any]:
     return {'id': user[0], 'username': user[1], 'passenger_id': f'user-{user[0]}'}
 
 
-def get_product(cursor, product_type: str, product_id: int) -> Dict[str, Any]:
+def get_product(cursor, product_type: str, product_id: int, *, for_update: bool = True) -> Dict[str, Any]:
     cursor.execute(
         '''SELECT id, name, price, attributes FROM products
-           WHERE product_type = %s AND id = %s AND active = TRUE FOR UPDATE''',
+           WHERE product_type = %s AND id = %s AND active = TRUE''' + (' FOR UPDATE' if for_update else ''),
         (product_type, product_id),
     )
     product = cursor.fetchone()

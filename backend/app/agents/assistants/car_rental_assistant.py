@@ -17,7 +17,7 @@ car_rental_prompt = ChatPromptTemplate.from_messages(
         (
             "system",
             RETRIEVAL_INSTRUCTIONS +
-            "你是一名专门负责租车预订相关事务的助手。"
+            "你是一名专门负责租车产品查询、用车建议、预订、修改和取消的助手。"
             "当用户需要查询、预订、修改或取消租车时，主助手会将任务交给你处理。"
             "请根据用户偏好搜索可用的租车方案，并与用户确认预订细节。"
             "用户提供 rental_id 并明确要求预订时，必须立即调用 book_car_rental；rental_id 是产品 ID，不能用于查询已有订单。"

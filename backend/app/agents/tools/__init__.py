@@ -27,6 +27,7 @@ from .excursions import (
     cancel_excursion,
 )
 from .orders import fetch_order_detail, fetch_user_orders, retry_order_booking
+from .approvals import fetch_pending_action
 
 __all__ = [
     "search_knowledge",
@@ -51,5 +52,6 @@ __all__ = [
     "cancel_excursion",
     "fetch_user_orders",
     "fetch_order_detail",
+    "fetch_pending_action",
     "retry_order_booking",
 ]
