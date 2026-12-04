@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api, errorMessage } from "../../lib/api";
-import { adminCellLabel, money, orderTypeLabels } from "../../lib/format";
+import { adminCellLabel, dateTime, money, orderTypeLabels } from "../../lib/format";
 import { useAdminCanLeave, useAdminDraft } from "./admin-shell";
 import { StatusBadge } from "../../components/ui";
-import { ChevronLeft, ChevronRight, RefreshCw, Search } from "lucide-react";
+import { ArrowUpRight, BookOpen, Bot, ChevronLeft, ChevronRight, FileText, Inbox, LayoutGrid, List, Plug, RefreshCw, Search } from "lucide-react";
+import { adminStatus } from "./admin-presentation";
 
 export type AdminItem = { id: string | number; [key: string]: unknown };
 export type ListResult = { items: AdminItem[]; pagination?: { total: number; page: number; page_size: number } };
@@ -68,6 +69,25 @@ export function JsonDetail({ value, title = "详情" }: { value: unknown; title?
   return <div className="admin-detail-block"><h3>{title}</h3><pre className="admin-json">{JSON.stringify(value, null, 2)}</pre></div>;
 }
 
+function AdminValue({ item, column }: { item: AdminItem; column: string }) {
+  const value = item[column];
+  if (column === "order_type") return orderTypeLabels[String(value)] ?? formatValue(value);
+  if (column === "total_amount" && value != null && Number.isFinite(Number(value))) return money(Number(value));
+  if (column === "status" && item.order_type) return <StatusBadge status={value as string | number} />;
+  if (["enabled", "status", "runtime_status"].includes(column) || column === "result" && (typeof value === "string" || typeof value === "boolean")) {
+    const status = adminStatus(column === "status" && item.username ? value === 1 ? true : value === 2 ? false : value : value);
+    return <span className={`badge admin-status ${status.tone}`}><span className="status-dot" aria-hidden="true" />{status.label}</span>;
+  }
+  if (column === "roles") return <span className={`badge admin-role ${value === 1 ? "admin-role-manager" : "neutral"}`}>{formatValue(adminCellLabel(item, column))}</span>;
+  if (value && /(?:_time|_at|last_checked)$/.test(column) && typeof value === "string") return <time dateTime={value} title={value}>{dateTime(value)}</time>;
+  return formatValue(adminCellLabel(item, column));
+}
+
+function EmptyRecords() {
+  return <div className="admin-data-empty"><span className="admin-data-empty-icon"><Inbox size={25} aria-hidden="true" /></span>
+    <strong>暂无符合条件的数据</strong><p>可调整筛选条件，或在添加记录后刷新列表。</p></div>;
+}
+
 export function DataTable({ items, columns, onSelect, selectedId, label }: {
   items: AdminItem[]; columns: [string, string][]; onSelect?: (item: AdminItem) => void; selectedId?: string | number | null; label: string;
 }) {
@@ -76,17 +96,13 @@ export function DataTable({ items, columns, onSelect, selectedId, label }: {
     <table className="data-table admin-table" aria-label={label}>
       <thead><tr>{columns.map(([key, label]) => <th scope="col" key={key} className={key === "total_amount" ? "admin-cell-number" : undefined}>{label}</th>)}{onSelect && <th scope="col">操作</th>}</tr></thead>
       <tbody>{items.map(item => <tr key={item.id} aria-selected={item.id === selectedId}>
-        {columns.map(([key]) => <td key={key} className={key === "total_amount" ? "admin-cell-number" : undefined}>
-          {key === "order_type" ? orderTypeLabels[String(item.order_type)] ?? formatValue(item.order_type)
-            : key === "total_amount" && item.total_amount != null && Number.isFinite(Number(item.total_amount)) ? money(Number(item.total_amount))
-            : key === "status" && item.order_type ? <StatusBadge status={item.status as string | number} />
-            : key === "enabled" && typeof item.enabled === "boolean" ? <span className={`badge ${item.enabled ? "success" : "neutral"}`}>{item.enabled ? "已启用" : "已停用"}</span>
-            : formatValue(adminCellLabel(item, key))}
+        {columns.map(([key]) => <td key={key} className={key === "total_amount" || /_count$/.test(key) ? "admin-cell-number" : key === "id" || /_id$/.test(key) ? "admin-cell-id" : /(?:_time|_at|last_checked)$/.test(key) ? "admin-cell-date" : undefined}>
+          {key === "username" ? <span className="admin-user-cell"><span className="admin-user-avatar" aria-hidden="true">{formatValue(item[key]).slice(0, 1).toUpperCase()}</span><span>{formatValue(item[key])}</span></span> : <AdminValue item={item} column={key} />}
         </td>)}
-        {onSelect && <td><button type="button" className="button secondary small" onClick={() => { if (item.id === selectedId || canLeave()) onSelect(item); }}>查看</button></td>}
+        {onSelect && <td className="admin-cell-action"><button type="button" className="button secondary small admin-detail-button" aria-label={`查看${formatValue(item.name ?? item.username ?? item.order_no ?? item.id)}详情`} onClick={() => { if (item.id === selectedId || canLeave()) onSelect(item); }}>查看<ArrowUpRight size={14} aria-hidden="true" /></button></td>}
       </tr>)}</tbody>
     </table>
-    {!items.length && <p className="empty-state">暂无符合条件的数据。</p>}
+    {!items.length && <EmptyRecords />}
   </div>;
 }
 
@@ -106,8 +122,8 @@ export function Field({ spec, defaultValue }: { spec: FieldSpec; defaultValue?: 
   </div>;
 }
 
-export function AdminForm({ label, fields, item = {}, onSave, submitLabel = "保存配置", children }: {
-  label: string; fields: FieldSpec[]; item?: Record<string, unknown>; onSave: (data: Record<string, unknown>) => Promise<void>; submitLabel?: string; children?: ReactNode;
+export function AdminForm({ label, fields, item = {}, onSave, submitLabel = "保存配置", children, actions }: {
+  label: string; fields: FieldSpec[]; item?: Record<string, unknown>; onSave: (data: Record<string, unknown>) => Promise<void>; submitLabel?: string; children?: ReactNode; actions?: ReactNode;
 }) {
   const markDirty = useAdminDraft(label);
   const action = useAdminAction();
@@ -139,15 +155,17 @@ export function AdminForm({ label, fields, item = {}, onSave, submitLabel = "保
   }
   return <form aria-label={label} className="stack" onSubmit={submit} onChange={() => markDirty()}>
     <div className="admin-form-fields">{fields.map(spec => <Field key={spec.name} spec={spec} defaultValue={item[spec.name]} />)}</div>
-    {children}{action.feedback}<button className="button primary admin-save-button" type="submit" disabled={action.busy}>{action.busy ? "处理中…" : submitLabel}</button>
+    {children}{action.feedback}<div className="admin-form-actions"><button className="button primary admin-save-button" type="submit" disabled={action.busy}>{action.busy ? "处理中…" : submitLabel}</button>{actions}</div>
   </form>;
 }
 
-export function ListPanel({ path, columns, filters = [], onSelect, selectedId, title, refreshKey = 0 }: {
-  path: string; columns: [string, string][]; filters?: FieldSpec[]; onSelect?: (item: AdminItem) => void; selectedId?: string | number | null; title: string; refreshKey?: number;
+export function ListPanel({ path, columns, filters = [], onSelect, selectedId, title, refreshKey = 0, resource }: {
+  path: string; columns: [string, string][]; filters?: FieldSpec[]; onSelect?: (item: AdminItem) => void; selectedId?: string | number | null; title: string; refreshKey?: number; resource?: "knowledge" | "mcp" | "agents";
 }) {
   const [query, setQuery] = useState<Filters>({});
   const [page, setPage] = useState(1);
+  const [view, setView] = useState<"cards" | "table">(resource ? "cards" : "table");
+  const canLeave = useAdminCanLeave();
   const params = new URLSearchParams({ ...query, page: String(page), page_size: "20" });
   const state = useAdminData<ListResult>(path + (path.includes("?") ? "&" : "?") + params, refreshKey);
   function search(event: FormEvent<HTMLFormElement>) {
@@ -155,13 +173,20 @@ export function ListPanel({ path, columns, filters = [], onSelect, selectedId, t
     setQuery(Object.fromEntries(Array.from(new FormData(event.currentTarget).entries()).filter(([, value]) => value !== "")) as Filters);
   }
   const total = state.data?.pagination?.total ?? 0;
+  const ResourceIcon = resource === "knowledge" ? BookOpen : resource === "agents" ? Bot : Plug;
   return <div className="stack admin-list-content">
-    {!!filters.length && <form className="admin-filter-fields" aria-label={title + "筛选"} onSubmit={search}>
+    <div className="admin-list-toolbar">{!!filters.length && <form className="admin-filter-fields" aria-label={title + "筛选"} onSubmit={search} onReset={() => { setQuery({}); setPage(1); }}>
       {filters.map(spec => <Field key={spec.name} spec={spec} />)}
-      <div className="admin-filter-actions"><button className="button secondary" type="submit"><Search size={16} aria-hidden="true" />查询</button></div>
-    </form>}
+      <div className="admin-filter-actions"><button className="button secondary" type="submit"><Search size={16} aria-hidden="true" />查询</button><button className="button secondary admin-reset-button" type="reset">重置</button></div>
+    </form>}{resource && <div className="admin-view-switch" role="group" aria-label={title + "展示方式"}><button type="button" className="button icon-button" aria-label="卡片视图" aria-pressed={view === "cards"} onClick={() => setView("cards")}><LayoutGrid size={16} aria-hidden="true" /></button><button type="button" className="button icon-button" aria-label="列表视图" aria-pressed={view === "table"} onClick={() => setView("table")}><List size={16} aria-hidden="true" /></button></div>}</div>
     {state.error && <p className="notice error" role="alert">{state.error}</p>}
-    {state.loading ? <p role="status">正在加载…</p> : state.data && <DataTable items={state.data.items} columns={columns} label={title} onSelect={onSelect} selectedId={selectedId} />}
+    {state.loading ? <p role="status" className="admin-list-loading">正在加载…</p> : state.data && (resource && view === "cards" ? state.data.items.length ? <div className="admin-resource-grid">{state.data.items.map(item => <article className="admin-resource-card" key={item.id} data-selected={item.id === selectedId}>
+      <div className="admin-resource-heading"><span className="admin-resource-icon"><ResourceIcon size={22} aria-hidden="true" /></span><AdminValue item={item} column={resource === "knowledge" ? "status" : "enabled"} /></div>
+      <h3>{formatValue(item.name)}</h3><p className="admin-resource-description">{formatValue(resource === "mcp" ? item.url : resource === "agents" ? item.model_id ? `模型服务 ID：${formatValue(item.model_id)}` : "尚未配置模型服务" : item.description)}</p>
+      <div className="admin-resource-meta">{resource === "knowledge" ? <span><FileText size={14} aria-hidden="true" />{formatValue(item.document_count)} 份文档</span> : resource === "agents" ? <span>{Array.isArray(item.tool_ids) ? item.tool_ids.length : "—"} 个工具</span> : <span>{formatValue(item.transport)}</span>}
+        {resource === "mcp" && <AdminValue item={item} column="runtime_status" />}
+        {onSelect && <button className="button secondary small admin-detail-button" type="button" aria-label={`查看${formatValue(item.name)}详情`} onClick={() => { if (item.id === selectedId || canLeave()) onSelect(item); }}>管理<ArrowUpRight size={14} aria-hidden="true" /></button>}</div>
+    </article>)}</div> : <EmptyRecords /> : <DataTable items={state.data.items} columns={columns} label={title} onSelect={onSelect} selectedId={selectedId} />)}
     <div className="admin-list-footer"><div className="admin-list-summary"><button type="button" className="button secondary small" disabled={state.loading} onClick={state.reload}><RefreshCw size={14} aria-hidden="true" />刷新列表</button>
       {state.data?.pagination && <span>共 {total} 条记录</span>}</div>
       {state.data?.pagination && <nav className="admin-list-pagination" aria-label={title + "分页"}><button type="button" className="button secondary small" disabled={page <= 1 || state.loading} onClick={() => setPage(value => value - 1)} aria-label="上一页"><ChevronLeft size={16} aria-hidden="true" /></button><span>第 {page} / {Math.max(1, Math.ceil(total / 20))} 页</span><button type="button" className="button secondary small" disabled={page * 20 >= total || state.loading} onClick={() => setPage(value => value + 1)} aria-label="下一页"><ChevronRight size={16} aria-hidden="true" /></button></nav>}

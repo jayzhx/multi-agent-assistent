@@ -79,9 +79,7 @@ export function OrderList() {
   return (
     <div className="content-page">
       <PageHeader
-        eyebrow="每一份安排，清晰可见"
         title="我的订单"
-        description="管理你的航班、酒店与租车安排。"
         actions={
           <button
             className="button secondary"
@@ -209,8 +207,8 @@ export function OrderList() {
                   清除筛选
                 </button>
               ) : (
-                <Link className="button primary" href="/">
-                  去规划一次出行
+                <Link className="button primary" href="/travel">
+                  查询出行
                   <ArrowRight size={17} aria-hidden="true" />
                 </Link>
               )

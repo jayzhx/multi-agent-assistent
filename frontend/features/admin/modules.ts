@@ -13,7 +13,7 @@ import {
 export const adminModules = {
   knowledge: {
     title: "知识库管理",
-    description: "查看知识库、文档解析与索引，配置检索参数和智能体绑定。",
+    description: "管理共享知识库、文档解析与索引，按城市检索资料。",
     icon: BookOpen,
   },
   products: {
@@ -43,7 +43,7 @@ export const adminModules = {
   },
   agents: {
     title: "智能体管理",
-    description: "查看主助手与业务子助手，配置提示词、模型、知识库和工具。",
+    description: "查看主助手与业务子助手，配置提示词、模型和工具，共享同城知识资料。",
     icon: Bot,
   },
   settings: {
@@ -61,9 +61,9 @@ export const adminModules = {
 export type AdminModule = keyof typeof adminModules;
 
 export const adminGroups = [
-  { title: "业务与内容", modules: ["knowledge", "products", "users", "orders"] },
-  { title: "能力与集成", modules: ["tools", "mcp", "agents"] },
-  { title: "系统治理", modules: ["settings", "audit"] },
+  { title: "业务管理", modules: ["products", "orders", "users"] },
+  { title: "智能能力", modules: ["agents", "knowledge", "tools", "mcp"] },
+  { title: "系统管理", modules: ["settings", "audit"] },
 ] as const satisfies readonly {
   title: string;
   modules: readonly AdminModule[];

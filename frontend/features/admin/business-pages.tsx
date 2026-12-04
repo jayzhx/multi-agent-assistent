@@ -15,7 +15,6 @@ const roleOptions: [string, string][] = [["1", "管理员"], ["2", "普通用户
 const knowledgeFields: FieldSpec[] = [
   { name: "name", label: "知识库名称", required: true }, { name: "description", label: "描述", type: "textarea" },
   { name: "status", label: "状态", type: "select", options: activeOptions },
-  { name: "agent_ids", label: "绑定智能体 ID", type: "ids", help: "多个 ID 用逗号分隔，可在智能体目录查看。" },
 ];
 
 const documentStatus: Record<string, string> = { pending: "待处理", processing: "处理中", completed: "已完成", failed: "失败" };
@@ -138,6 +137,7 @@ export function KnowledgePage() {
   const action = useAdminAction();
   function changed() { setVersion(value => value + 1); }
   function close() { if (!busy && !action.busy && canLeave()) { setCreating(false); setSelected(null); setCounts(null); } }
+  const closeButton = <button type="button" className="button secondary" disabled={busy || action.busy} onClick={close}>{creating ? "取消" : "关闭"}</button>;
   async function saveKnowledge(data: Record<string, unknown>) {
     setBusy(true);
     try {
@@ -149,33 +149,32 @@ export function KnowledgePage() {
   }
   return <div className="admin-page-stack">
     <Panel title="知识库列表" actions={<button className="button primary" type="button" onClick={() => { setSelected(null); setCreating(true); }}>新建知识库</button>}>
-      <ListPanel refreshKey={version} path="/admin/knowledge" title="知识库列表" filters={[keywordFilter,
+      <p className="muted">已启用且索引成功的城市资料默认供所有智能体共享，按用户咨询的城市检索，无需绑定智能体。</p>
+      <ListPanel resource="knowledge" refreshKey={version} path="/admin/knowledge" title="知识库列表" filters={[keywordFilter,
       { name: "status", label: "状态", type: "select", options: [["", "全部状态"], ...activeOptions] }]}
       columns={[["name", "名称"], ["id", "ID"], ["description", "描述"], ["document_count", "文档数"], ["status", "状态"], ["updated_time", "更新时间"]]}
       selectedId={selected?.id} onSelect={item => setSelected(item)} />
     </Panel>
-    {(creating || selected) && <Dialog open title={creating ? "新建知识库" : `知识库详情 · ${item?.name ?? selected?.name ?? ""}`} onClose={close} className={creating ? undefined : "knowledge-dialog"}>
+    {(creating || selected) && <Dialog open title={creating ? "新建知识库" : `知识库详情 · ${item?.name ?? selected?.name ?? ""}`} onClose={close} className={creating ? "knowledge-dialog knowledge-create-dialog" : "knowledge-dialog"}>
       {busy && <p role="status" className="notice">正在处理，请稍候…</p>}
-      {creating ? <AdminForm label="新建知识库" fields={knowledgeFields} item={{ status: "active", agent_ids: [] }} submitLabel="创建知识库" onSave={saveKnowledge} />
+      {creating ? <AdminForm label="新建知识库" fields={knowledgeFields} item={{ status: "active" }} submitLabel="创建知识库" onSave={saveKnowledge} actions={closeButton} />
         : detail.loading ? <p role="status">正在加载知识库详情…</p>
         : detail.error ? <div className="stack"><p role="alert" className="notice error">{detail.error}</p><button className="button secondary" onClick={detail.reload}>重试</button></div>
         : item && <AdminTabs label="知识库栏目" disabled={busy || action.busy} items={[
       { title: "知识库", content: <Panel title="知识库配置">
         <p className="muted">{String((counts ?? item).document_count)} 份文档 · {String((counts ?? item).indexed_count)} 份已索引 · {String((counts ?? item).failed_count)} 份失败 · {String((counts ?? item).chunk_count)} 个分块</p>
         <p className="muted">创建时间：{dateTime(String(item.created_time))} · 更新时间：{dateTime(String(item.updated_time))}</p>
-        <AdminForm key={String(item.id) + String(item.updated_time)} label="知识库配置" fields={knowledgeFields} item={item} onSave={saveKnowledge} />
-        <button className="button danger" disabled={busy || action.busy} onClick={() => {
+        <AdminForm key={String(item.id) + String(item.updated_time)} label="知识库配置" fields={knowledgeFields} item={item} onSave={saveKnowledge} actions={<>
+        <button type="button" className="button secondary danger-text" disabled={busy || action.busy} onClick={() => {
           if (window.confirm("确认删除知识库及其中全部文档和索引？")) void action.run(async () => {
             await api(`/admin/knowledge/${item.id}`, { method: "DELETE" }); setSelected(null); setCounts(null); changed();
           }, "知识库已删除。");
-        }}>删除知识库</button>{action.feedback}
+        }}>删除知识库</button>{closeButton}</>} />{action.feedback}
       </Panel> },
-      { title: "文档", content: <Panel title="文档解析与索引"><KnowledgeDocuments key={String(item.id)} knowledgeId={String(item.id)} onChanged={changed} onBusyChange={setBusy} onCountsChange={setCounts} /></Panel> },
-      { title: "检索测试", content: <KnowledgeSearch key={String(item.id)} knowledgeId={String(item.id)} /> },
-      { title: "智能体绑定", content: <Panel title="知识库绑定"><AdminForm key={String(item.id) + String(item.updated_time)} label="知识库绑定" fields={[knowledgeFields[3]]} item={item} onSave={saveKnowledge} /></Panel> },
+      { title: "文档", content: <Panel title="文档解析与索引"><KnowledgeDocuments key={String(item.id)} knowledgeId={String(item.id)} onChanged={changed} onBusyChange={setBusy} onCountsChange={setCounts} /><div className="admin-form-actions">{closeButton}</div></Panel> },
+      { title: "检索测试", content: <div className="stack"><KnowledgeSearch key={String(item.id)} knowledgeId={String(item.id)} /><div className="admin-form-actions">{closeButton}</div></div> },
     ]} />
       }
-      <div className="toolbar"><button type="button" className="button secondary" disabled={busy || action.busy} onClick={close}>{creating ? "取消" : "关闭"}</button></div>
     </Dialog>}
   </div>;
 }

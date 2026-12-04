@@ -3,18 +3,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import {
-  ArrowRight,
-  Compass,
-  Plane,
-  ShieldCheck,
-  Sparkles,
-} from "lucide-react";
 import { useAuth } from "./auth-provider";
 import { api, errorMessage } from "../../lib/api";
 import type { AuthPayload } from "../../lib/types";
 import { Notice, Spinner } from "../../components/ui";
 import { ThemeToggle } from "../../components/theme-toggle";
+import { Brand } from "../../components/brand";
 
 export function AuthForm({
   mode,
@@ -60,56 +54,20 @@ export function AuthForm({
       <ThemeToggle className="auth-theme-toggle" />
       <section className="auth-story">
         <Link href="/" className="brand">
-          <span className="brand-mark">
-            <Compass size={25} aria-hidden="true" />
-          </span>
-          <span>
-            旅程<span className="brand-sub">TRAVELFLOW AI</span>
-          </span>
+          <Brand />
         </Link>
         <div className="auth-story-content">
-          <span className="eyebrow light">{admin ? "让管理，井然有序" : "让出行，回归轻松"}</span>
-          <h1>
-            每一段旅程，
-            <br />
-            {admin ? "都有好保障。" : "都有好帮手。"}
-          </h1>
           <p>
             {admin
-              ? "从业务运营到智能体协同。统一管理出行服务、平台配置与每一次服务记录。"
-              : "从一句想法到一份出行安排。让 AI 助手协同处理航班、酒店与租车。"}
+              ? "管理出行服务、订单与平台配置。"
+              : "查询航班、酒店与租车，管理出行订单。"}
           </p>
-          <div className="auth-route">
-            <span className="route-point" />
-            <span className="route-line" />
-            <Plane size={28} aria-hidden="true" />
-            <span className="route-line" />
-            <span className="route-point end" />
-          </div>
-          <div className="auth-benefits">
-            <span>
-              <Sparkles size={18} aria-hidden="true" />
-              {admin ? "业务与智能体，统一管理" : "自然对话，连续规划"}
-            </span>
-            <span>
-              <ShieldCheck size={18} aria-hidden="true" />
-              {admin ? "权限与审计，全程守护" : "敏感操作，由你确认"}
-            </span>
-          </div>
         </div>
-        <p className="auth-caption">{admin ? "每一次安心出发，背后都有妥善管理。" : "你的出行计划，值得被妥善安排。"}</p>
       </section>
       <section className="auth-form-area">
         <div className="auth-form-card">
-          <p className="eyebrow">{admin ? "管理员入口" : register ? "开启新的旅程" : "欢迎回来"}</p>
-          <h2>{admin ? "登录管理后台" : register ? "创建你的账号" : "登录出行工作台"}</h2>
-          <p className="muted">
-            {admin
-              ? "请使用具有管理员权限的账号登录。"
-              : register
-              ? "保存你的对话、订单与每一次出行安排。"
-              : "继续对话，查看订单，安心出发。"}
-          </p>
+          <h1>{admin ? "登录管理后台" : register ? "创建账号" : "登录行序"}</h1>
+          {admin && <p className="muted">请使用具有管理员权限的账号登录。</p>}
           {loading ? (
             <Spinner label="正在恢复登录状态" />
           ) : user && !admin ? (
@@ -145,10 +103,7 @@ export function AuthForm({
                   {busy ? (
                     <Spinner label="正在提交" />
                   ) : (
-                    <>
-                      {admin ? "登录管理后台" : register ? "创建账号" : "登录"}
-                      <ArrowRight size={18} aria-hidden="true" />
-                    </>
+                    admin ? "登录管理后台" : register ? "创建账号" : "登录"
                   )}
                 </button>
               </form>
@@ -165,10 +120,6 @@ export function AuthForm({
               )}
             </>
           )}
-          <p className="auth-footnote">
-            <ShieldCheck size={15} aria-hidden="true" />
-              {admin ? "仅限授权管理员访问" : "登录后可继续管理个人出行"}
-          </p>
         </div>
       </section>
     </main>

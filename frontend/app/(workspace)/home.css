@@ -1,0 +1,148 @@
+.workspace-home {
+  max-width: 1200px;
+}
+
+.home-travel {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  align-items: center;
+  gap: 40px;
+  padding: 32px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--primary-soft);
+}
+
+.home-icon {
+  display: grid;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 12px;
+  color: var(--primary);
+  background: var(--surface);
+}
+
+.home-travel h2 {
+  margin: 20px 0 10px;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.home-travel-copy > p,
+.home-shortcut > p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.8;
+}
+
+.home-travel-copy > .button {
+  margin-top: 24px;
+}
+
+.home-services {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+
+.home-service {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.home-service > svg {
+  flex-shrink: 0;
+  color: var(--primary);
+}
+
+.home-service h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.home-service p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.home-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  margin-top: 24px;
+}
+
+.home-shortcut {
+  min-width: 0;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.home-shortcut:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-muted);
+}
+
+.home-shortcut-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.home-shortcut-heading h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.home-shortcut-heading > svg {
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.home-shortcut .home-icon {
+  background: var(--surface-muted);
+}
+
+.home-shortcut-teal .home-icon {
+  color: var(--workspace-icon-teal);
+}
+
+.home-shortcut-cyan .home-icon {
+  color: var(--workspace-icon-cyan);
+}
+
+@media (max-width: 1000px) {
+  .home-travel {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+}
+
+@media (max-width: 580px) {
+  .home-travel,
+  .home-shortcut {
+    padding: 24px;
+  }
+
+  .home-travel h2 {
+    font-size: 21px;
+  }
+
+  .home-shortcuts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    margin-top: 16px;
+  }
+}

@@ -40,14 +40,9 @@ export default async function ModulePage({ params }: ModulePageProps) {
   const { module } = await params;
   if (!isAdminModule(module)) notFound();
 
-  const { title, description } = adminModules[module];
   const Page = pages[module];
   return (
     <div className="admin-page-stack">
-      <header className="page-header admin-page-header">
-        <h1 className="page-title">{title}</h1>
-        <p className="page-description">{description}</p>
-      </header>
       <Page />
     </div>
   );

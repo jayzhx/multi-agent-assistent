@@ -11,19 +11,13 @@ const quickActions = [
 export default function AdminOverviewPage() {
   return (
     <div className="admin-page-stack admin-home">
-      <header className="page-header admin-page-header">
-        <h1 className="page-title">管理概览</h1>
-        <p className="page-description">
-          处理出行业务，维护平台资料与服务配置。
-        </p>
-      </header>
       <section className="admin-home-section" aria-labelledby="admin-quick-actions-title">
         <h2 className="section-heading" id="admin-quick-actions-title">常用操作</h2>
         <div className="admin-home-quick-grid">
           {quickActions.map(({ module, title, description }) => {
             const Icon = adminModules[module].icon;
             return (
-              <AdminLink className="admin-home-quick-link" href={"/admin/" + module} key={module}>
+              <AdminLink className={"admin-home-quick-link admin-nav-" + module} href={"/admin/" + module} key={module}>
                 <div className="admin-home-quick-heading">
                   <Icon size={19} aria-hidden="true" />
                   <h3>{title}</h3>
@@ -51,7 +45,7 @@ export default function AdminOverviewPage() {
               {group.modules.map((key) => {
                 const { icon: Icon, title, description } = adminModules[key];
                 return (
-                  <AdminLink className="admin-home-module" href={"/admin/" + key} key={key}>
+                  <AdminLink className={"admin-home-module admin-nav-" + key} href={"/admin/" + key} key={key}>
                     <Icon size={18} aria-hidden="true" />
                     <div>
                       <h4>{title}</h4>

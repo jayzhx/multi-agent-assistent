@@ -37,7 +37,7 @@ function RecentOrders({ onNavigate }: { onNavigate?: () => void }) {
     return () => window.clearInterval(timer);
   }, []);
   return <section className="travel-panel-section" aria-labelledby="recent-orders-title">
-    <header className="travel-section-heading"><div><h3 id="recent-orders-title">最近订单</h3><p>当前账户最近的出行安排</p></div>
+    <header className="travel-section-heading"><h3 id="recent-orders-title">最近订单</h3>
       <button className="button icon-button secondary travel-refresh" type="button" aria-label="刷新最近订单"
         title="刷新最近订单" disabled={loading} onClick={() => setRevision(value => value + 1)}>
         <RefreshCw size={15} aria-hidden="true" />

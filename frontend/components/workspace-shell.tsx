@@ -6,8 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   CheckCheck,
   ChevronRight,
-  Compass,
-  LogOut,
+  House,
   Menu,
   MessageSquare,
   PanelLeftClose,
@@ -20,13 +19,15 @@ import { useWorkspace } from "../features/chat/workspace-provider";
 import { SessionPicker } from "../features/chat/session-picker";
 import { useChatPanel } from "../features/chat/chat-panel-provider";
 import { Dialog, Notice, Spinner } from "./ui";
-import { errorMessage } from "../lib/api";
 import { ThemeToggle } from "./theme-toggle";
+import { Brand } from "./brand";
+import { AccountIdentity } from "./account-identity";
 
 const links = [
-  { href: "/", label: "出行助手", icon: MessageSquare },
-  { href: "/orders", label: "我的订单", icon: Ticket },
-  { href: "/actions", label: "待确认操作", icon: CheckCheck },
+  { href: "/", label: "首页", icon: House, tone: "blue" },
+  { href: "/travel", label: "出行服务", icon: MessageSquare, tone: "purple" },
+  { href: "/actions", label: "审批操作", icon: CheckCheck, tone: "teal" },
+  { href: "/orders", label: "我的订单", icon: Ticket, tone: "cyan" },
 ];
 export function WorkspaceShell({ children }: { children: ReactNode }) {
   const auth = useAuth();
@@ -39,8 +40,6 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   const [isMobile, setIsMobile] = useState(false);
   const sidebarRef = useRef<HTMLElement>(null);
   const menuRef = useRef<HTMLButtonElement>(null);
-  const [logoutError, setLogoutError] = useState("");
-  const [loggingOut, setLoggingOut] = useState(false);
   useEffect(() => {
     if (!auth.loading && !auth.user && !auth.error) router.replace("/login");
   }, [auth.loading, auth.user, auth.error, router]);
@@ -69,23 +68,11 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('keydown', onKey); menuRef.current?.focus(); };
   }, [navOpen, isMobile]);
-  async function logout() {
-    setLoggingOut(true);
-    setLogoutError("");
-    try {
-      await auth.logout();
-      router.replace("/login");
-    } catch (error) {
-      setLogoutError(errorMessage(error));
-    } finally {
-      setLoggingOut(false);
-    }
-  }
   if (auth.loading)
     return (
       <main className="boot-state">
-        <Compass size={36} aria-hidden="true" />
-        <Spinner label="正在恢复你的出行工作台" />
+        <Brand />
+        <Spinner label="正在加载" />
       </main>
     );
   if (!auth.user)
@@ -114,8 +101,8 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   const currentLabel =
     links.find((item) =>
       item.href === "/" ? pathname === "/" : pathname.startsWith(item.href),
-    )?.label ?? "出行工作台";
-  const isChat = pathname === "/";
+    )?.label ?? (pathname === "/profile" ? "个人信息" : "出行工作台");
+  const isChat = pathname === "/travel";
   const hasDockedPanel = isChat && chatPanel.open && chatPanel.isDocked;
   const conversationTitle = workspace.sessions.find(session => session.session_id === workspace.sessionId)?.title || "新的出行对话";
   return (
@@ -132,12 +119,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
       )}
       <aside ref={sidebarRef} inert={isMobile && !navOpen} className={`workspace-sidebar ${navOpen ? "is-open" : ""}`}>
         <Link className="brand" href="/">
-          <span className="brand-mark">
-            <Compass size={25} aria-hidden="true" />
-          </span>
-          <span>
-            旅程<span className="brand-sub">TRAVELFLOW AI</span>
-          </span>
+          <Brand />
         </Link>
         <button
           className="mobile-nav-close button icon-button"
@@ -146,9 +128,8 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         >
           <X size={20} aria-hidden="true" />
         </button>
-        <p className="nav-caption">我的工作台</p>
         <nav className="workspace-nav" aria-label="工作台导航">
-          {links.map(({ href, label, icon: Icon }) => {
+          {links.map(({ href, label, icon: Icon, tone }) => {
             const active =
               href === "/" ? pathname === "/" : pathname.startsWith(href);
             return (
@@ -156,7 +137,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
                 key={href}
                 href={href}
                 aria-current={active ? "page" : undefined}
-                className={active ? "active" : ""}
+                className={`workspace-nav-${tone}${active ? " active" : ""}`}
               >
                 <Icon size={20} aria-hidden="true" />
                 <span>{label}</span>
@@ -176,29 +157,15 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
             );
           })}
         </nav>
-        {pathname === "/" && (
+        {isChat && (
           <section className="sidebar-sessions" aria-label="最近会话">
-            <p className="nav-caption">最近会话</p>
             <SessionPicker onSelect={() => setNavOpen(false)} />
           </section>
         )}
         <div className="sidebar-account">
-          <span className="avatar">
-            {auth.user.username.slice(0, 1).toUpperCase()}
-          </span>
-          <div>
-            <strong>{auth.user.username}</strong>
-            <span>个人工作台</span>
-          </div>
-          <button
-            className="button icon-button"
-            aria-label="退出登录"
-            title="退出登录"
-            disabled={loggingOut || workspace.busy}
-            onClick={() => void logout()}
-          >
-            <LogOut size={18} aria-hidden="true" />
-          </button>
+          <Link className="sidebar-profile-link" href="/profile" title="管理个人信息" aria-current={pathname === "/profile" ? "page" : undefined}>
+            <AccountIdentity username={auth.user.username} />
+          </Link>
         </div>
       </aside>
       <div className={`workspace-body ${isChat ? "is-chat-workspace" : ""} ${hasDockedPanel ? "has-docked-panel" : ""}`} inert={isMobile && navOpen}>
@@ -225,10 +192,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
             <ChevronRight size={14} aria-hidden="true" />
             <strong>{currentLabel}</strong></>}
           </div>
-          <div className="workspace-topbar-actions"><ThemeToggle /><span className="topbar-label">
-            <span className="status-dot" aria-hidden="true" />
-            AI 协同出行
-          </span>
+          <div className="workspace-topbar-actions"><ThemeToggle />
           {isChat && <button className="button secondary mobile-session-button" type="button" onClick={() => setSessionPickerOpen(true)}><MessageSquare size={16} aria-hidden="true" />会话</button>}
           </div></div>
           {hasDockedPanel && <div className="workspace-panel-toolbar" role="group" aria-label="出行辅助标题栏">
@@ -246,17 +210,12 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         </header>
         <main
           id="main-content"
-          className={`workspace-main ${pathname === "/" ? "chat-main" : ""}`}
+          className={`workspace-main ${isChat ? "chat-main" : ""}`}
           tabIndex={-1}
         >
-          {logoutError && <Notice>{logoutError}</Notice>}
           {children}
         </main>
         </div>
-        <footer className="workspace-footer">
-          <span>旅程 TravelFlow AI</span>
-          <span>重要预订和变更请核对实际处理结果</span>
-        </footer>
       </div>
       {isChat && <Dialog open={sessionPickerOpen} title="我的会话" onClose={() => setSessionPickerOpen(false)}>
         <SessionPicker onSelect={() => setSessionPickerOpen(false)} />

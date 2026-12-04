@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN" data-design="a">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>行序 · 管理端设计提案</title>
+    <link rel="icon" href="../brand-mark.png" />
+    <link rel="stylesheet" href="./studio.css" />
+    <script src="./studio.js" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">跳转到页面内容</a>
+    <header class="studio-bar">
+      <div class="studio-title"><span class="studio-symbol" aria-hidden="true">↗</span><div><strong>管理端设计提案</strong><span>行序 / ADMIN EXPLORATIONS</span></div><span class="prototype-tag">交互原型 · 示例数据</span></div>
+      <div class="design-switch" role="group" aria-label="选择设计方案">
+        <button type="button" data-design="a" aria-pressed="true"><span class="option-letter">A</span><span>清爽工作台</span></button>
+        <button type="button" data-design="b" aria-pressed="false"><span class="option-letter">B</span><span>紧凑控制台</span></button>
+        <button type="button" data-design="c" aria-pressed="false"><span class="option-letter">C</span><span>柔和内容台</span></button>
+      </div>
+      <button type="button" class="studio-about" id="about-button">方案说明 <span aria-hidden="true">↗</span></button>
+    </header>
+    <div class="app-shell">
+      <aside class="sidebar" id="sidebar" aria-label="侧栏">
+        <div class="brand"><img src="../brand-mark.png" alt="" width="38" height="38" /><div><strong>行序<span>ADMIN</span></strong><small>出行服务管理平台</small></div><button class="icon-button mobile-close" id="close-menu" type="button" aria-label="关闭菜单">×</button></div>
+        <div class="workspace-label"><span class="workspace-avatar">行</span><div><strong>行序工作空间</strong><small>管理控制台</small></div><span class="workspace-chevron" aria-hidden="true">⌄</span></div>
+        <nav id="navigation" aria-label="管理端导航"></nav>
+        <div class="sidebar-bottom"><div class="preview-note"><span class="tiny-dot"></span>设计预览环境<span>V.01</span></div><div class="account"><span class="account-avatar">A</span><div><strong>管理员</strong><small>Administrator</small></div><span class="account-badge">管理</span></div></div>
+      </aside>
+      <button class="menu-scrim" id="menu-scrim" type="button" aria-label="关闭导航"></button>
+      <div class="main-shell">
+        <header class="app-topbar"><div class="breadcrumb"><button class="icon-button mobile-menu" id="open-menu" type="button" aria-label="打开导航" aria-expanded="false" aria-controls="sidebar"></button><span id="breadcrumb-icon"></span><span>管理后台</span><span class="breadcrumb-slash">/</span><strong id="breadcrumb-name">用户管理</strong></div><div class="topbar-right"><span class="environment">原型预览</span><span class="topbar-divider"></span><button type="button" class="icon-button" id="help-button" aria-label="查看原型使用帮助"></button><span class="topbar-avatar">A</span></div></header>
+        <main id="main" tabindex="-1"></main>
+        <footer class="app-footer"><span>行序管理端 <span aria-hidden="true">·</span> 设计预览，所有数据均为示例</span><span id="design-credit"></span></footer>
+      </div>
+    </div>
+    <dialog class="drawer" id="detail-dialog" aria-labelledby="dialog-title"><div class="drawer-top"><span class="eyebrow">DETAIL / PREVIEW</span><button class="icon-button" id="close-dialog" type="button" aria-label="关闭详情"></button></div><div id="dialog-content"></div></dialog>
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  </body>
+</html>

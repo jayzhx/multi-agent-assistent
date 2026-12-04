@@ -1,4 +1,9 @@
 .admin-shell {
+  --admin-nav-icon: var(--primary);
+  --admin-icon-muted: var(--muted);
+  --admin-icon-purple: #9060ce;
+  --admin-icon-cyan: #138fa7;
+  --admin-icon-teal: #159780;
   display: grid;
   grid-template-columns: 232px minmax(0, 1fr);
   min-height: 100dvh;
@@ -77,7 +82,7 @@
   display: flex;
   flex-direction: column;
   height: 100dvh;
-  overflow-y: auto;
+  overflow-y: hidden;
   background: var(--sidebar);
   color: var(--text);
   border-right: 1px solid var(--line);
@@ -85,7 +90,6 @@
 
 .admin-sidebar-header {
   padding: 23px 18px 23px 20px;
-  border-bottom: 1px solid var(--line);
 }
 
 .admin-brand {
@@ -98,34 +102,6 @@
   text-decoration: none;
 }
 
-.admin-brand-icon {
-  display: grid;
-  flex: 0 0 40px;
-  width: 40px;
-  height: 40px;
-  place-items: center;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  background: var(--primary);
-  color: white;
-}
-
-.admin-brand strong,
-.admin-brand small {
-  display: block;
-}
-
-.admin-brand strong {
-  font-size: 15px;
-  line-height: 1.4;
-}
-
-.admin-brand small {
-  margin-top: 2px;
-  color: var(--muted);
-  font-size: 12px;
-}
-
 .admin-menu-button {
   display: none;
 }
@@ -133,51 +109,89 @@
 .admin-nav {
   display: flex;
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   flex-direction: column;
-  gap: 15px;
-  padding: 17px 13px 16px;
+  gap: 6px;
+  padding: 8px 20px;
 }
 
 .admin-nav-group {
   display: grid;
-  gap: 2px;
+  gap: 6px;
 }
 
-.admin-nav-group > p {
-  margin: 0 0 4px;
-  padding-left: 13px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
+.admin-nav-group + .admin-nav-group {
+  position: relative;
+  padding-top: 12px;
+}
+
+.admin-nav-group + .admin-nav-group::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  inset-inline: 12px;
+  border-top: 1px solid var(--line);
 }
 
 .admin-nav-link {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-height: 42px;
-  padding: 8px 12px;
+  padding: 6px 12px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 12px;
   color: var(--muted);
   font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
   text-decoration: none;
 }
 
 .admin-nav-link svg {
   flex: 0 0 auto;
+  color: var(--admin-nav-icon, var(--primary));
+}
+
+.admin-nav-users,
+.admin-nav-tools,
+.admin-nav-agents {
+  --admin-nav-icon: var(--admin-icon-purple);
+}
+
+.admin-nav-products {
+  --admin-nav-icon: var(--admin-icon-cyan);
+}
+
+.admin-nav-mcp {
+  --admin-nav-icon: var(--admin-icon-teal);
+}
+
+.admin-nav-settings {
+  --admin-nav-icon: var(--admin-icon-muted);
+}
+
+.admin-nav-link[aria-current="page"] svg {
+  color: currentColor;
+}
+
+[data-theme="dark"] .admin-shell {
+  --admin-icon-purple: #b69aef;
+  --admin-icon-cyan: #62c9de;
+  --admin-icon-teal: #60cbb4;
 }
 
 .admin-nav-link:hover {
-  background: #eeebf3;
+  background: var(--surface-muted);
   color: var(--text);
 }
 
 .admin-nav-link[aria-current="page"] {
   border-color: transparent;
-  background: #eae4f2;
+  background: var(--primary-soft);
   color: var(--primary);
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .admin-sidebar :focus-visible {
@@ -185,9 +199,24 @@
 }
 
 .admin-nav-footer {
+  position: relative;
   margin-top: auto;
-  padding-top: 10px;
+  margin-inline: 13px;
+  padding-bottom: 16px;
+  flex-shrink: 0;
+}
+
+.admin-nav-footer::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  inset-inline: 19px;
   border-top: 1px solid var(--line);
+}
+
+.admin-sidebar-account {
+  margin-top: 0;
+  border-top: 0;
 }
 
 .admin-main,
@@ -240,18 +269,6 @@
 
 .admin-breadcrumb a:hover {
   text-decoration: underline;
-}
-
-.admin-preview-badge {
-  display: inline-flex;
-  max-width: 100%;
-  align-items: center;
-  gap: 6px;
-  white-space: normal;
-}
-
-.admin-preview-badge svg {
-  flex: 0 0 auto;
 }
 
 .admin-content {
@@ -397,7 +414,7 @@
 
 .admin-home-quick-heading > svg:first-child {
   flex-shrink: 0;
-  color: var(--primary);
+  color: var(--admin-nav-icon, var(--primary));
 }
 
 .admin-home-quick-heading > svg:last-child {
@@ -456,6 +473,10 @@
 .admin-home-module > svg {
   margin-top: 3px;
   color: var(--muted);
+}
+
+.admin-home-module > svg:first-child {
+  color: var(--admin-nav-icon, var(--primary));
 }
 
 .admin-home-module p {
@@ -687,6 +708,38 @@
   }
 }
 
+/* 矮窗口收紧侧栏纵向间距，保留全部菜单和账号入口。 */
+@media (min-width: 851px) and (max-height: 700px) {
+  .admin-sidebar-header {
+    padding-block: 16px;
+  }
+
+  .admin-nav {
+    gap: 4px;
+    padding-block: 6px;
+  }
+
+  .admin-nav-group + .admin-nav-group {
+    padding-top: 8px;
+  }
+
+  .admin-nav-group {
+    gap: 5px;
+  }
+
+  .admin-nav-link {
+    min-height: 36px;
+  }
+
+  .admin-nav-footer {
+    padding-bottom: 12px;
+  }
+
+  .admin-sidebar-account {
+    padding-top: 12px;
+  }
+}
+
 @media (max-width: 850px) {
   .admin-shell {
     display: block;
@@ -721,13 +774,17 @@
 
   .admin-nav {
     display: none;
+    max-height: calc(100dvh - 140px);
+  }
+
+  .admin-nav:not(.admin-nav-open) + .admin-nav-footer {
+    display: none;
   }
 
   .admin-nav-open {
     display: flex;
   }
 
-  .admin-nav-link,
   .admin-tabs .tab,
   .admin-checkbox {
     min-height: 44px;
@@ -816,7 +873,7 @@
   border: 0;
   border-left: 1px solid var(--line);
   border-radius: 16px 0 0 16px;
-  box-shadow: -12px 0 48px #2b25341a;
+  box-shadow: -12px 0 48px #1118271a;
 }
 .admin-drawer > .dialog-heading {
   position: sticky;
@@ -840,7 +897,6 @@
 .admin-module-card-top > svg { opacity: .65; }
 .admin-module-card h3 { font-weight: 600; margin-top: 16px; }
 .admin-module-card p { line-height: 1.7; }
-.admin-preview-badge { color: var(--primary); background: var(--primary-soft); }
 .product-import-steps {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

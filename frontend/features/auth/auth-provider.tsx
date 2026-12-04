@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { api, errorMessage } from "../../lib/api";
+import { api, errorMessage, LOGIN_EXPIRED_MESSAGE } from "../../lib/api";
 import type { AuthPayload, AuthUser } from "../../lib/types";
 
 type AuthContextValue = {
@@ -50,7 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void restore();
     const expire = () => {
       setUser(null);
-      setError("登录状态已失效，请重新登录。");
+      setError(LOGIN_EXPIRED_MESSAGE);
     };
     window.addEventListener("travel:unauthorized", expire);
     return () => {

@@ -116,7 +116,7 @@ export function OrderDetail({ id }: { id: string }) {
           : undefined;
       const data = await workspace.requestOrder(order.id, action, body);
       setFeedback(
-        `已提交待确认操作，订单尚未变更。${data.feishu_instance_code ? "本次已创建飞书审批实例。" : "可在待确认操作中核对并处理。"}`,
+        `已提交待确认操作，订单尚未变更。${data.feishu_instance_code ? "本次已创建飞书审批实例。" : "可在审批操作中核对并处理。"}`,
       );
       setAction(null);
     } catch (error) {
@@ -225,9 +225,9 @@ export function OrderDetail({ id }: { id: string }) {
           <span className="service-icon blue">
             <ShieldCheck size={24} aria-hidden="true" />
           </span>
-          <h2>管理这份订单</h2>
+          <h2>订单操作</h2>
           <p className="muted">
-            申请提交后，需要确认才会执行。实际结果将更新到订单中。
+            提交申请后需确认才会执行。预订和变更结果请在订单详情中核对。
           </p>
           <div className="stack">
             {order.status === 3 && (
@@ -246,7 +246,7 @@ export function OrderDetail({ id }: { id: string }) {
                 </button>
                 {order.order_type === "flight" && (
                   <Link
-                    href={`/?prompt=${encodeURIComponent(`请帮我查询订单 ${order.order_no} 的可改签航班，并先与我确认新的出行日期和航线。`)}`}
+                    href={`/travel?prompt=${encodeURIComponent(`请帮我查询订单 ${order.order_no} 的可改签航班，并先与我确认新的出行日期和航线。`)}`}
                     className="button secondary"
                   >
                     让助手协助改签

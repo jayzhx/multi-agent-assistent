@@ -8,9 +8,9 @@ import {
   CarFront,
   Hotel,
   MapPinned,
+  MessageSquare,
   Send,
   ShieldCheck,
-  Sparkles,
   Plane,
 } from "lucide-react";
 import { useWorkspace } from "./workspace-provider";
@@ -24,25 +24,25 @@ import { TravelSidebar } from "./travel-sidebar";
 const suggestions = [
   {
     icon: Plane,
-    title: "找一班好航班",
+    title: "查询航班",
     detail: "查询国内航班与改签政策",
     prompt: "我想查询国内航班，请帮我确认需要提供哪些出行信息。",
   },
   {
     icon: Hotel,
-    title: "住得舒心一点",
+    title: "查询酒店",
     detail: "挑选酒店，安排入住",
     prompt: "帮我推荐适合出行的酒店，请先了解我的目的地、日期和预算。",
   },
   {
     icon: CarFront,
-    title: "让出发更自由",
+    title: "查询租车",
     detail: "查询租车与取还车安排",
     prompt: "我想了解租车服务，请帮我规划取车、还车和车型选择。",
   },
   {
     icon: MapPinned,
-    title: "发现城市精彩",
+    title: "目的地咨询",
     detail: "咨询本地游与出行体验",
     prompt: "我想咨询本地游建议，请先了解我的目的地和兴趣。",
   },
@@ -73,7 +73,7 @@ export function ChatWorkspace() {
     const query = new URLSearchParams(window.location.search).get("prompt");
     if (query) {
       setDraft(query);
-      window.history.replaceState(null, "", "/");
+      window.history.replaceState(null, "", window.location.pathname);
       inputRef.current?.focus();
     }
   }, []);
@@ -134,15 +134,9 @@ export function ChatWorkspace() {
             </div>
           ) : workspace.messages.length === 0 ? (
             <div className="chat-welcome">
-              <span className="assistant-symbol">
-                <Sparkles size={32} aria-hidden="true" />
-              </span>
-              <p className="welcome-kicker">你好，{user?.username}</p>
-              <h2>下一程，想去哪里？</h2>
+              <h2>查询出行信息</h2>
               <p className="welcome-description">
-                告诉我你的想法，我来协助查询、规划与预订。
-                <br className="desktop-only" />
-                从出发到抵达，把每个细节安排得更妥当。
+                输入出发地、目的地和日期，查询航班、酒店或租车。
               </p>
             </div>
           ) : (
@@ -156,13 +150,13 @@ export function ChatWorkspace() {
                     <div className="message-heading">
                       <span className="message-avatar">
                         {message.role === "assistant" ? (
-                          <Sparkles size={18} aria-hidden="true" />
+                          <MessageSquare size={18} aria-hidden="true" />
                         ) : (
                           user?.username.slice(0, 1)
                         )}
                       </span>
                       <span className="message-author">
-                        {message.role === "assistant" ? "旅程助手" : "你"}
+                        {message.role === "assistant" ? "出行助手" : "你"}
                       </span>
                     </div>
                     <div className="message-bubble" aria-busy={message.streaming || undefined}>
@@ -204,15 +198,14 @@ export function ChatWorkspace() {
                   event.currentTarget.form?.requestSubmit();
                 }
               }}
-              placeholder="说说你的出行计划，或继续追问…"
+              placeholder="输入出行需求，例如：明天从上海到北京的航班"
               rows={3}
               maxLength={12000}
               disabled={workspace.loading || workspace.busy}
             />
             <div className="composer-bottom">
               <span>
-                <ShieldCheck size={14} aria-hidden="true" />
-                敏感操作将在确认后执行
+                预订、取消和变更需确认后执行
               </span>
               <button
                 className="button primary send-button"

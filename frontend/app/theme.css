@@ -27,29 +27,28 @@
   z-index: 2;
 }
 
-/* 明暗主题共用布局，只映射无花果紫的语义颜色。 */
+/* 明暗主题共用布局，使用中性底色与蓝色强调。 */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #17141c;
-  --surface: #211c29;
-  --surface-muted: #272130;
-  --sidebar: #1d1824;
-  --text: #f1edf6;
-  --muted: #b4a9c0;
-  --primary: #c2a5e2;
-  --primary-hover: #d3b9ed;
-  --primary-soft: #30263d;
-  --line: #3a3045;
-  --line-strong: #62516f;
+  --bg: #111315;
+  --surface: #191c20;
+  --surface-muted: #22262c;
+  --sidebar: #16191d;
+  --text: #f3f4f6;
+  --muted: #9ca3af;
+  --primary: #60a5fa;
+  --primary-hover: #93c5fd;
+  --primary-soft: #172b46;
+  --line: #2c323b;
+  --line-strong: #4b5563;
   --success: #95d4ad;
   --warning: #edc28a;
   --danger: #f0a3b1;
-  --purple: #c2a5e2;
-  --focus: #c2a5e2;
+  --focus: #60a5fa;
 }
 [data-theme="dark"] ::selection {
-  background: #513b66;
-  color: #f1edf6;
+  background: #1e3a5f;
+  color: #f3f4f6;
 }
 [data-theme="dark"] :is(input, textarea)::placeholder {
   color: var(--muted);
@@ -57,8 +56,8 @@
 [data-theme="dark"] :is(input, textarea, select):hover {
   border-color: var(--line-strong);
 }
-[data-theme="dark"] :is(.button.primary, .brand-mark, .admin-brand-icon, .sidebar-sessions .new-chat-button) {
-  color: #24172f;
+[data-theme="dark"] :is(.button.primary, .sidebar-sessions .new-chat-button) {
+  color: #0f172a;
 }
 [data-theme="dark"] :is(.button.secondary, .skip-link, .workspace-topbar, .chat-page-heading .badge, .suggestion-card, .chat-composer, .message-bubble, .dialog, .auth-page) {
   background: var(--surface);
@@ -66,7 +65,7 @@
 [data-theme="dark"] .sidebar-sessions .new-chat-button {
   background: var(--primary);
 }
-[data-theme="dark"] :is(.workspace-nav a:hover, .workspace-nav a.active, .admin-nav-link:hover, .admin-nav-link[aria-current="page"], .session-item:hover, .sidebar-account button:hover, .avatar, .message.user .message-avatar) {
+[data-theme="dark"] :is(.workspace-nav a:hover, .workspace-nav a.active, .admin-nav-link:hover, .admin-nav-link[aria-current="page"], .session-item:hover, .message.user .message-avatar) {
   background: var(--primary-soft);
 }
 [data-theme="dark"] .conversation-aside {
@@ -76,13 +75,13 @@
   color: var(--muted);
 }
 [data-theme="dark"] .chat-composer:focus-within {
-  box-shadow: 0 0 0 3px #c2a5e21a;
+  box-shadow: 0 0 0 3px #60a5fa26;
 }
 [data-theme="dark"] .order-item:hover {
   background: var(--surface-muted);
 }
 [data-theme="dark"] .dialog::backdrop {
-  background: #0d0913b3;
+  background: #0b0e13b3;
 }
 [data-theme="dark"] .button.danger {
   background: #96364c;

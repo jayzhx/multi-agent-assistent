@@ -1,0 +1,18 @@
+.profile-page { display: grid; gap: 20px; max-width: 960px; margin-inline: auto; }
+.profile-page > .page-header { margin-bottom: 4px; }
+.profile-section { padding: 24px; display: grid; gap: 20px; }
+.profile-section h2 { font-size: 17px; }
+.profile-section .notice { margin: 0; }
+.profile-info-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; align-items: start; }
+.profile-facts { display: grid; gap: 16px; }
+.profile-facts > div { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 12px; font-size: 13px; }
+.profile-facts dd { overflow-wrap: anywhere; }
+.profile-password-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.profile-save { align-self: flex-start; }
+.profile-account-actions { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+@media (max-width: 767px) {
+  .profile-section { padding: 20px; }
+  .profile-info-grid, .profile-password-fields { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .profile-section input { font-size: 16px; }
+  .profile-facts { padding-top: 20px; border-top: 1px solid var(--line); }
+}

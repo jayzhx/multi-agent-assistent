@@ -1,10 +1,7 @@
 "use client";
 
 import {
-  ArrowLeft,
   ChevronDown,
-  CircleAlert,
-  Compass,
   LayoutGrid,
   Menu,
 } from "lucide-react";
@@ -24,6 +21,8 @@ import { api, errorMessage } from "../../lib/api";
 import { useAuth } from "../auth/auth-provider";
 import { AuthForm } from "../auth/auth-form";
 import { ThemeToggle } from "../../components/theme-toggle";
+import { Brand } from "../../components/brand";
+import { AccountIdentity } from "../../components/account-identity";
 
 const registerDraft = createContext<(form: string, dirty: boolean) => void>(
   () => {},
@@ -74,10 +73,10 @@ export function AdminShell({ children }: { children: ReactNode }) {
       if (!controller.signal.aborted) setAccess({ loading: false, allowed: false, error: errorMessage(error) });
     });
     return () => controller.abort();
-  }, [authLoading, user]);
+  }, [authLoading, user?.id, user?.roles]);
   const pathname = usePathname();
   const segment = pathname.split("/")[2];
-  const module = isAdminModule(segment) ? adminModules[segment] : undefined;
+  const currentTitle = segment === "profile" ? "个人信息" : isAdminModule(segment) ? adminModules[segment].title : undefined;
   const [openPath, setOpenPath] = useState<string | null>(null);
   const navOpen = openPath === pathname;
   const dirtyForms = useRef(new Set<string>());
@@ -125,13 +124,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
           <aside className="admin-sidebar">
             <div className="admin-sidebar-header">
               <AdminLink href="/admin" className="admin-brand">
-                <span className="admin-brand-icon">
-                  <Compass size={21} aria-hidden="true" />
-                </span>
-                <span>
-                  <strong>AI 出行服务平台</strong>
-                  <small>管理后台</small>
-                </span>
+                <Brand />
               </AdminLink>
               <button
                 className="admin-menu-button"
@@ -155,56 +148,52 @@ export function AdminShell({ children }: { children: ReactNode }) {
                 href="/admin"
                 aria-current={pathname === "/admin" ? "page" : undefined}
               >
-                <LayoutGrid size={18} aria-hidden="true" />
+                <LayoutGrid size={20} aria-hidden="true" />
                 管理概览
               </AdminLink>
               {adminGroups.map((group) => (
-                <div className="admin-nav-group" key={group.title}>
-                  <p>{group.title}</p>
+                <div className="admin-nav-group" key={group.title} role="group" aria-label={group.title}>
                   {group.modules.map((key) => {
                     const { icon: Icon, title } = adminModules[key];
                     const href = "/admin/" + key;
                     return (
                       <AdminLink
-                        className="admin-nav-link"
+                        className={"admin-nav-link admin-nav-" + key}
                         href={href}
                         key={key}
                         aria-current={pathname === href ? "page" : undefined}
                       >
-                        <Icon size={18} aria-hidden="true" />
+                        <Icon size={20} aria-hidden="true" />
                         {title}
                       </AdminLink>
                     );
                   })}
                 </div>
               ))}
-              <div className="admin-nav-footer">
-                <AdminLink className="admin-nav-link" href="/">
-                  <ArrowLeft size={18} aria-hidden="true" />
-                  返回用户工作台
+            </nav>
+            <div className="admin-nav-footer">
+              <div className="sidebar-account admin-sidebar-account">
+                <AdminLink className="sidebar-profile-link" href="/admin/profile" title="管理个人信息" aria-current={pathname === "/admin/profile" ? "page" : undefined}>
+                  <AccountIdentity username={user?.username ?? ""} />
                 </AdminLink>
               </div>
-            </nav>
+            </div>
           </aside>
           <div className="admin-main">
             <div className="admin-topbar">
               <div className="admin-topbar-inner">
                 <p className="admin-breadcrumb">
-                  {module ? (
+                  {currentTitle ? (
                     <>
                       <AdminLink href="/admin">管理后台</AdminLink>
                       <span aria-hidden="true">/</span>
-                      {module.title}
+                      {currentTitle}
                     </>
                   ) : (
                     "管理后台"
                   )}
                 </p>
-                <div className="admin-topbar-actions"><span className="badge success admin-preview-badge">
-                  <CircleAlert size={15} aria-hidden="true" />
-                  管理员 · {user?.username}
-                </span>
-                <ThemeToggle /></div>
+                <div className="admin-topbar-actions"><ThemeToggle /></div>
               </div>
             </div>
             <main className="admin-content" id="admin-content" tabIndex={-1}>

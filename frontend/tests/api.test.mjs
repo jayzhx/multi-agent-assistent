@@ -92,22 +92,51 @@ test("非 JSON 的网关故障不会泄露 HTML 错误页", async () => {
       new Response("<html>proxy failure</html>", { status: 502 });
     await assert.rejects(
       api("/session"),
-      (error) => error.status === 502 && !error.message.includes("<html>"),
+      (error) => error.status === 502 && error.message === "服务暂时不可用，请稍后重试。",
     );
   } finally {
     globalThis.fetch = originalFetch;
   }
 });
 
-test("401 保留身份失效状态用于统一重新登录", async () => {
+test("登录失效时统一提示并保留 401 状态", async () => {
   const originalFetch = globalThis.fetch;
   try {
     globalThis.fetch = async () =>
       Response.json({ detail: "请先登录" }, { status: 401 });
     await assert.rejects(
       api("/orders"),
-      (error) => error instanceof ApiError && error.status === 401,
+      (error) => error instanceof ApiError && error.status === 401 && error.message === "登录已过期，请重新登录",
     );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("非 JSON 的 401 也提示登录过期并通知业务页面退出", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalWindow = globalThis.window;
+  let expiredEvents = 0;
+  try {
+    globalThis.window = new EventTarget();
+    globalThis.window.addEventListener("travel:unauthorized", () => expiredEvents++);
+    globalThis.fetch = async () => new Response("<html>Unauthorized</html>", { status: 401 });
+    for (const path of ["/orders", "/auth/me"]) {
+      await assert.rejects(api(path), error => error instanceof ApiError && error.status === 401 && error.message === "登录已过期，请重新登录");
+    }
+    assert.equal(expiredEvents, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalWindow === undefined) delete globalThis.window;
+    else globalThis.window = originalWindow;
+  }
+});
+
+test("登录时的账号密码错误保留原提示", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => Response.json({ error: "用户名或密码错误。" }, { status: 401 });
+    await assert.rejects(api("/auth/login", { method: "POST" }), error => error.status === 401 && error.message === "用户名或密码错误。");
   } finally {
     globalThis.fetch = originalFetch;
   }

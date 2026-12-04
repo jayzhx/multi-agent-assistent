@@ -1,5 +1,7 @@
 import type { ChatStreamEvent } from "./types";
 
+export const LOGIN_EXPIRED_MESSAGE = "登录已过期，请重新登录";
+
 export class ApiError extends Error {
   status: number;
   details?: unknown;
@@ -107,10 +109,13 @@ async function fetchApi<T>(path: string, options: RequestInit, onEvent?: (event:
   }
   if (
     response.status === 401 &&
-    typeof window !== "undefined" &&
-    !path.startsWith("/auth/")
+    path !== "/auth/login" &&
+    path !== "/auth/register"
   ) {
-    window.dispatchEvent(new Event("travel:unauthorized"));
+    if (typeof window !== "undefined" && !path.startsWith("/auth/")) {
+      window.dispatchEvent(new Event("travel:unauthorized"));
+    }
+    throw new ApiError(LOGIN_EXPIRED_MESSAGE, response.status);
   }
   if (onEvent && response.ok) {
     await readChatStream(response, onEvent);

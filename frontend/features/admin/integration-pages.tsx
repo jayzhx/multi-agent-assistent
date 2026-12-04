@@ -58,7 +58,7 @@ export function McpPage() {
   const [version, setVersion] = useState(0);
   const [result, setResult] = useState<unknown>(null);
   const action = useAdminAction();
-  return <div className="admin-page-stack"><Panel title="MCP 服务列表" actions={<button className="button primary" onClick={() => { setSelected(null); setResult(null); setEditing(true); }}>新增连接</button>}><ListPanel key={version} path="/admin/mcp" title="MCP 服务列表" filters={[keywordFilter, enabledFilter]}
+  return <div className="admin-page-stack"><Panel title="MCP 服务列表" actions={<button className="button primary" onClick={() => { setSelected(null); setResult(null); setEditing(true); }}>新增连接</button>}><ListPanel resource="mcp" key={version} path="/admin/mcp" title="MCP 服务列表" filters={[keywordFilter, enabledFilter]}
     selectedId={selected?.id} onSelect={item => { setSelected(item); setResult(null); setEditing(true); }}
     columns={[["name", "名称"], ["transport", "协议"], ["url", "服务 URL"], ["enabled", "启用状态"], ["runtime_status", "连接状态"], ["last_checked", "最近检查"]]} />
   </Panel><AdminDrawer open={editing} title={selected ? "MCP 连接详情" : "新增 MCP 连接"} onClose={() => { if (!action.busy) { setEditing(false); setSelected(null); } }}><div className="admin-page-stack"><Panel title="连接配置">
@@ -84,13 +84,12 @@ export function AgentsPage() {
   const [version, setVersion] = useState(0);
   const models = useAdminData<{ items: AdminItem[] }>("/admin/settings?kind=model&page_size=100");
   return <div className="admin-page-stack"><AdminTabs label="智能体类别" items={([['primary', '主助手'], ['business', '业务子助手']] as const).map(([category, title]) => ({
-    title, content: <Panel title={title + "列表"}><ListPanel key={version} path={"/admin/agents?category=" + category} title={title + "列表"} filters={[keywordFilter, enabledFilter]}
-      onSelect={setSelected} selectedId={selected?.id} columns={[["name", "名称"], ["id", "智能体 ID"], ["model_id", "模型"], ["enabled", "启用状态"], ["knowledge_base_ids", "知识库绑定"], ["tool_ids", "工具绑定"]]} /></Panel>,
+    title, content: <Panel title={title + "列表"}><ListPanel resource="agents" key={version} path={"/admin/agents?category=" + category} title={title + "列表"} filters={[keywordFilter, enabledFilter]}
+      onSelect={setSelected} selectedId={selected?.id} columns={[["name", "名称"], ["id", "智能体 ID"], ["model_id", "模型"], ["enabled", "启用状态"], ["tool_ids", "工具绑定"]]} /></Panel>,
   }))} /><AdminDrawer open={selected !== null} title={`智能体配置 · ${selected?.name ?? ""}`} onClose={() => setSelected(null)}>{selected && <AdminForm key={String(selected.id) + version} label="智能体配置" item={selected} fields={[
     { name: "name", label: "智能体名称", required: true },
     { name: "model_id", label: "模型服务", type: "select", options: models.data?.items.map(item => [String(item.id), String(item.name)]), required: true },
     { name: "prompt", label: "提示词", type: "textarea", required: true, help: "变量支持 {user_info}、{time} 和 {messages}。" },
-    { name: "knowledge_base_ids", label: "绑定知识库 ID", type: "ids", help: bindingHelp },
     { name: "tool_ids", label: "绑定工具 ID", type: "ids", help: bindingHelp }, { name: "enabled", label: "启用智能体", type: "checkbox" },
   ]} onSave={async data => { const result = await save(`/admin/agents/${selected.id}`, data); setSelected(result.item); setVersion(value => value + 1); }} />}
   </AdminDrawer></div>;
