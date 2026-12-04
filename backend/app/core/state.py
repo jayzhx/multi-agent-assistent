@@ -14,6 +14,7 @@ class State(TypedDict):
     messages: Annotated[list[AnyMessage], add_messages]
     user_info: str
     guardrail_blocked: bool
+    knowledge_search_count: int
     dialog_state: Annotated[
         list[
             Literal[

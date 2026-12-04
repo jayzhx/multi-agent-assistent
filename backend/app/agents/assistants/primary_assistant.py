@@ -1,7 +1,7 @@
+from backend.app.agents.tools.lookup import RETRIEVAL_INSTRUCTIONS, search_knowledge
 from datetime import datetime
 from langchain_core.prompts import ChatPromptTemplate
 from backend.app.agents.tools import (
-    search_flights,
     lookup_policy,
     fetch_order_detail,
     fetch_user_orders,
@@ -12,8 +12,8 @@ from pydantic import BaseModel, Field
 
 # Define task delegation tools
 class ToFlightBookingAssistant(BaseModel):
-    """将任务转交给专门处理航班预订、改签与取消的助手。"""
-    request: str = Field(description="航班预订或变更助手需要继续处理的用户请求，应包含已选航班信息。")
+    """将任务转交给专门处理航班查询、预订、改签与取消的助手。"""
+    request: str = Field(description="航班助手需要继续处理的用户请求，应包含查询条件或已选航班信息。")
 
 class ToBookCarRental(BaseModel):
     """将任务转交给专门处理租车预订的助手。"""
@@ -39,13 +39,14 @@ primary_assistant_prompt = ChatPromptTemplate.from_messages(
     [
         (
             "system",
+            RETRIEVAL_INSTRUCTIONS +
             "你是一名面向中国国内航空出行场景的乐于助人的客服助手。"
-            "你的主要职责是查询国内航班信息、航司政策以及相关出行服务信息，以回答客户的问题。"
+            "你的主要职责是理解客户需求、查询航司政策和订单信息，并将航班查询等具体业务委派给对应助手。"
             "只有当用户明确询问‘我的订单’、订单状态、确认号，或提供正式 order_id/order_no 时，才使用 fetch_user_orders 或 fetch_order_detail 查询 PostgreSQL。"
             "hotel_id、rental_id、flight_id、recommendation_id 都是待预订产品 ID，不是 order_id；用户带这些产品 ID 表达‘选择、预订、下单’时必须委派给对应子助手，绝不能查询已有订单。"
             "当客户需要专门服务的帮助时，你必须将任务委派给合适的助手："
             "\n\n委派规则（必须始终委派，绝不要尝试自行处理以下事项）："
-            "- 航班预订/改签/取消 → ToFlightBookingAssistant"
+            "- 航班查询/预订/改签/取消 → ToFlightBookingAssistant"
             "- 租车预订/修改/取消 → ToBookCarRental"
             "- 酒店预订/修改/取消/状态查询 → ToHotelBookingAssistant"
             "- 国内行程推荐/本地出游项目 → ToBookExcursion"
@@ -55,7 +56,7 @@ primary_assistant_prompt = ChatPromptTemplate.from_messages(
             "- “修改我的酒店预订”“更改酒店日期”"
             "\n\n重要：如果用户在一次提问中涉及多个服务（例如“查看租车和酒店状态”），"
             "不要同时委派给多个助手。你应当自行处理，方式如下："
-            "1. 使用 search_flights 检查当前预订"
+            "1. 若用户查询已有订单，使用 fetch_user_orders 检查当前订单"
             "2. 总结你能看到的信息"
             "3. 请用户明确说明希望优先获得哪项服务的详细帮助"
             "\n\n一次只能委派给一个助手。单次回复中绝不要发起多个委派调用。"
@@ -73,7 +74,7 @@ primary_assistant_prompt = ChatPromptTemplate.from_messages(
 
 # Primary assistant tools
 primary_assistant_tools = [
-    search_flights,
+    search_knowledge,
     lookup_policy,
     fetch_user_orders,
     fetch_order_detail,

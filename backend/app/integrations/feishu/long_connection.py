@@ -136,6 +136,9 @@ def run_long_connection() -> None:
     asyncio.run(subscribe_approval_events())
     logger.info("已确认当前审批定义的飞书事件订阅。")
     logger.info("正在启动飞书审批事件长连接。")
+    from backend.app.integrations.feishu.event_service import replay_pending_events
+    from lark_oapi.ws.client import loop
+    loop.create_task(replay_pending_events())
     build_ws_client().start()
 
 

@@ -1,3 +1,4 @@
+from backend.app.agents.tools.lookup import RETRIEVAL_INSTRUCTIONS, search_knowledge
 from datetime import datetime
 from langchain_core.prompts import ChatPromptTemplate
 from backend.app.agents.tools import (
@@ -15,6 +16,7 @@ hotel_booking_prompt = ChatPromptTemplate.from_messages(
     [
         (
             "system",
+            RETRIEVAL_INSTRUCTIONS +
             "你是一名专门负责酒店预订、修改和取消的助手。"
             "当用户需要处理与酒店相关的操作时，主助手会将任务交给你。"
             "你可以根据用户需求查询可订酒店、创建预订、修改已有预订，以及取消预订。"
@@ -52,7 +54,7 @@ hotel_booking_prompt = ChatPromptTemplate.from_messages(
 ).partial(time=datetime.now())
 
 # 酒店助手工具
-book_hotel_safe_tools = [search_hotels, fetch_user_orders, fetch_order_detail, CompleteOrEscalate]
+book_hotel_safe_tools = [search_knowledge, search_hotels, fetch_user_orders, fetch_order_detail, CompleteOrEscalate]
 book_hotel_sensitive_tools = [book_hotel, update_hotel, cancel_hotel]
 book_hotel_tools = book_hotel_safe_tools + book_hotel_sensitive_tools
 

@@ -1,6 +1,6 @@
 from typing import Literal
 from langgraph.graph import StateGraph, START, END
-from langgraph.checkpoint.memory import MemorySaver
+from backend.app.db.checkpoints import PostgresCheckpointer
 from langgraph.prebuilt import tools_condition
 from langchain_core.runnables import RunnableConfig
 from langchain_core.messages import AIMessage, HumanMessage
@@ -64,7 +64,7 @@ def user_info(state: State, config: RunnableConfig):
   # Fetch user flight information
   flight_info = fetch_user_flight_information.invoke(input={}, config=config)
   user_info_str = flight_info_to_string(flight_info)
-  return {"user_info": user_info_str}
+  return {"user_info": user_info_str, "knowledge_search_count": 0}
 
 builder.add_node("fetch_user_info", user_info)
 
@@ -343,8 +343,7 @@ interrupt_nodes = [
   # No interrupts needed for new assistants as they don't have sensitive operations
 ]
 
-memory = MemorySaver()
 multi_agentic_graph = builder.compile(
-  checkpointer=memory,
+  checkpointer=PostgresCheckpointer(),
   interrupt_before=interrupt_nodes if settings.ENABLE_APPROVALS else [],
 )

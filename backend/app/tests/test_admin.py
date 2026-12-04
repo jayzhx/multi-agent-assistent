@@ -188,6 +188,86 @@ class AdminTests(unittest.TestCase):
         items = search_chunks([shanghai["knowledge_id"], xiamen["knowledge_id"]], "上海旅游", 5)
         self.assertEqual(items, [])
 
+    def shared_knowledge_results(self, agent_id, *queries):
+        from backend.app.admin.runtime import assistant_runnable, tool_node
+        from langchain_core.messages import AIMessage, HumanMessage
+        state = {"messages": [HumanMessage(content=query) for query in queries], "user_info": ""}
+        runtime = assistant_runnable(agent_id, None, state)
+        names = [item["function"]["name"] for item in runtime.last.kwargs["tools"]]
+        self.assertIn("search_knowledge", names)
+        state["messages"].append(AIMessage(content="", tool_calls=[{
+            "id": "knowledge-test", "name": "search_knowledge", "args": {"query": queries[-1] if queries else "旅游资料"}}]))
+        node = "primary_assistant_tools" if agent_id == "primary_assistant" else agent_id + "_safe_tools"
+        result = tool_node([]).invoke(state, {"metadata": {"langgraph_node": node}})
+        return str(result["messages"][-1].content)
+
+    def test_all_agents_share_all_available_knowledge_for_query_city(self):
+        self.promote()
+        self.create_knowledge_document("上海", "上海住宿资料 SHARED-HOTEL")
+        self.create_knowledge_document("上海", "上海游玩资料 SHARED-EXCURSION")
+        self.create_knowledge_document("杭州", "杭州旅游资料 OTHER-CITY")
+        self.create_knowledge_document("", "未指定城市资料 NO-CITY")
+        disabled = self.create_knowledge_document("上海", "停用资料 DISABLED-KNOWLEDGE")
+        self.client.put(f"/admin/knowledge/{disabled['knowledge_id']}", json={"status": "disabled"})
+        failed = self.create_knowledge_document("上海", "索引失败资料 FAILED-DOCUMENT")
+        with get_connection() as conn:
+            conn.execute("UPDATE knowledge_doc SET index_status='failed' WHERE id=%s", (failed["id"],))
+        for agent_id in ("primary_assistant", "update_flight", "book_hotel", "book_car_rental", "book_excursion"):
+            with self.subTest(agent_id=agent_id):
+                prompt = self.shared_knowledge_results(agent_id, "上海旅游怎么安排？")
+                self.assertIn("SHARED-HOTEL", prompt)
+                self.assertIn("SHARED-EXCURSION", prompt)
+                for marker in ("OTHER-CITY", "NO-CITY", "DISABLED-KNOWLEDGE", "FAILED-DOCUMENT"):
+                    self.assertNotIn(marker, prompt)
+
+    def test_shared_knowledge_uses_latest_conversation_city(self):
+        self.promote()
+        self.create_knowledge_document("上海", "上海住宿资料 SHANGHAI-CONTEXT")
+        self.create_knowledge_document("杭州", "杭州住宿资料 HANGZHOU-CONTEXT")
+        cases = [
+            (["上海旅游", "住哪里方便？"], ["SHANGHAI-CONTEXT"], ["HANGZHOU-CONTEXT"]),
+            (["上海旅游", "改去杭州旅游", "住哪里方便？"], ["HANGZHOU-CONTEXT"], ["SHANGHAI-CONTEXT"]),
+            (["上海旅游", "改去杭州旅游"], ["HANGZHOU-CONTEXT"], ["SHANGHAI-CONTEXT"]),
+            (["上海和杭州旅游"], ["SHANGHAI-CONTEXT", "HANGZHOU-CONTEXT"], []),
+        ]
+        for queries, included, excluded in cases:
+            with self.subTest(queries=queries):
+                prompt = self.shared_knowledge_results("book_hotel", *queries)
+                for marker in included:
+                    self.assertIn(marker, prompt)
+                for marker in excluded:
+                    self.assertNotIn(marker, prompt)
+
+    def test_shared_knowledge_without_city_does_not_search_other_cities(self):
+        self.promote()
+        self.create_knowledge_document("上海", "上海资料 SHANGHAI-ONLY")
+        for queries in ([], ["住哪里方便？"], ["北京旅游怎么安排？"]):
+            with self.subTest(queries=queries):
+                self.assertNotIn("SHANGHAI-ONLY", self.shared_knowledge_results("book_hotel", *queries))
+
+    def test_shared_knowledge_does_not_fall_back_from_disabled_conversation_city(self):
+        self.promote()
+        self.create_knowledge_document("上海", "上海资料 PREVIOUS-CITY")
+        document = self.create_knowledge_document("杭州", "杭州资料 DISABLED-CITY")
+        self.client.put(f"/admin/knowledge/{document['knowledge_id']}", json={"status": "disabled"})
+        prompt = self.shared_knowledge_results("book_hotel", "上海旅游", "改去杭州", "住哪里方便？")
+        self.assertNotIn("PREVIOUS-CITY", prompt)
+        self.assertNotIn("DISABLED-CITY", prompt)
+
+    def test_explicit_empty_knowledge_scope_stays_empty(self):
+        from backend.app.admin.knowledge import search_chunks
+        self.promote()
+        self.create_knowledge_document("上海", "上海旅游资料")
+        self.assertEqual(search_chunks([], "上海旅游"), [])
+
+    def test_new_city_without_documents_does_not_reuse_earlier_city(self):
+        from backend.app.admin.knowledge import search_chunks
+        self.promote()
+        self.create_knowledge_document("上海", "上海住宿资料 PREVIOUS-SHANGHAI")
+        for query in ("北京旅游", "住哪里方便", "成都旅游", "杭州有哪些景点？"):
+            with self.subTest(query=query):
+                self.assertEqual(search_chunks(None, query, previous_queries=["改去北京旅游", "上海旅游"]), [])
+
     def test_document_retry_updates_city_without_duplicate_vectors(self):
         self.promote()
         document = self.create_knowledge_document("上海", "旅游路线")
@@ -484,7 +564,7 @@ class AdminTests(unittest.TestCase):
         from backend.app.admin.storage import get_resource
         self.assertEqual(get_resource("settings", item["id"], private=True)["config"]["password"], "encrypted-value")
 
-    def test_agent_configuration_builds_runtime_model_and_bound_knowledge(self):
+    def test_agent_legacy_knowledge_binding_does_not_restrict_shared_city_search(self):
         from backend.app.admin.runtime import assistant_runnable
         from backend.app.admin.storage import get_resource, save_resource
         from backend.app.agents.assistants.primary_assistant import primary_assistant_runnable
@@ -492,15 +572,17 @@ class AdminTests(unittest.TestCase):
         self.promote()
         knowledge_id = self.client.post("/admin/knowledge", json={"name": "运行时知识测试"}).json()["item"]["id"]
         self.resource_ids.append(knowledge_id)
-        self.client.post(f"/admin/knowledge/{knowledge_id}/documents?filename=runtime.txt", content="运行时知识校验码 RUNTIME-BOUND-2026".encode())
+        self.client.post(f"/admin/knowledge/{knowledge_id}/documents?filename=runtime.txt&city=上海", content="上海运行时知识校验码 RUNTIME-BOUND-2026".encode())
+        self.create_knowledge_document("上海", "上海共享资料 RUNTIME-SHARED-2026")
         agent = get_resource("agents", "agent-primary_assistant", private=True)
         try:
             updated = self.client.put("/admin/agents/agent-primary_assistant", json={"knowledge_base_ids": [knowledge_id]})
             self.assertEqual(updated.status_code, 200, updated.text)
             runtime = assistant_runnable("primary_assistant", primary_assistant_runnable,
-                                         {"messages": [HumanMessage(content="运行时知识校验码")], "user_info": ""})
-            prompt = runtime.first.invoke({"messages": [HumanMessage(content="测试")], "user_info": ""})
+                                         {"messages": [HumanMessage(content="上海运行时知识校验码")], "user_info": ""})
+            prompt = self.shared_knowledge_results("primary_assistant", "上海运行时知识校验码")
             self.assertIn("RUNTIME-BOUND-2026", str(prompt))
+            self.assertIn("RUNTIME-SHARED-2026", str(prompt))
             self.assertTrue(runtime.last.kwargs.get("tools"))
         finally:
             save_resource("agents", agent, self.user["id"], resource_id=agent["id"], seed=False)

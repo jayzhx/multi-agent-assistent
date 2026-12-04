@@ -149,6 +149,43 @@ def create_auth_token(user_id: int) -> str:
     return serializer.dumps({"user_id": user_id})
 
 
+def update_user_profile(user_id: int, username: str) -> Dict[str, Any]:
+    """只允许修改当前账号的用户名。"""
+    normalized_username = username.strip()
+    if not normalized_username or len(normalized_username) > 80:
+        raise ValueError("用户名长度应为 1 至 80 个字符。")
+    try:
+        with get_connection() as conn:
+            row = conn.execute(
+                """UPDATE users SET username=%s WHERE id=%s AND status=1
+                RETURNING id, username, created_time, status, roles""",
+                (normalized_username, user_id),
+            ).fetchone()
+    except IntegrityError as error:
+        if error.diag.constraint_name == "users_username_key":
+            raise ValueError("该用户名已存在。") from error
+        raise ValueError("个人信息保存失败，请检查输入内容。") from error
+    if row is None:
+        raise ValueError("当前账号不可用，请重新登录。")
+    return row_to_user(row)
+
+
+def change_user_password(user_id: int, current_password: str, new_password: str) -> None:
+    """核对当前密码后更新哈希，防止并发修改绕过旧密码校验。"""
+    if len(new_password) < 6:
+        raise ValueError("密码长度不能少于 6 位。")
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT password FROM users WHERE id=%s AND status=1 FOR UPDATE",
+            (user_id,),
+        ).fetchone()
+        if row is None:
+            raise ValueError("当前账号不可用，请重新登录。")
+        if not verify_password(current_password, row["password"]):
+            raise ValueError("当前密码不正确。")
+        conn.execute("UPDATE users SET password=%s WHERE id=%s", (hash_password(new_password), user_id))
+
+
 def get_user_from_token(token: Optional[str]) -> Optional[Dict[str, Any]]:
     if not token:
         return None

@@ -272,6 +272,20 @@ def get_pending_action(session_id: str) -> Optional[Dict[str, Any]]:
     return row[0] if row else None
 
 
+def get_processing_action(session_id: str) -> Optional[Dict[str, Any]]:
+    """读取尚未结算的动作，供取得会话锁后的恢复流程核对。"""
+    with get_connection(rows_as_dict=True) as conn:
+        return conn.execute("""SELECT action,decision FROM pending_actions
+            WHERE session_id=%s AND status='processing' ORDER BY created_time DESC,id DESC LIMIT 1""",
+            (session_id,)).fetchone()
+
+
+def record_action_decision(session_id: str, decision: str) -> None:
+    with get_connection() as conn:
+        conn.execute("""UPDATE pending_actions SET decision=%s
+            WHERE session_id=%s AND status='processing'""", (decision, session_id))
+
+
 def claim_pending_action(session_id: str) -> Optional[Dict[str, Any]]:
     """原子领取待审批动作，避免重复批准并发执行。"""
     with get_connection() as conn:

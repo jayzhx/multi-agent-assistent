@@ -1,3 +1,4 @@
+from backend.app.agents.tools.lookup import RETRIEVAL_INSTRUCTIONS, search_knowledge
 from datetime import datetime
 from langchain_core.prompts import ChatPromptTemplate
 from backend.app.agents.tools import (
@@ -15,6 +16,7 @@ flight_booking_prompt = ChatPromptTemplate.from_messages(
     [
         (
             "system",
+            RETRIEVAL_INSTRUCTIONS +
             "你是一名专门负责航班查询、预订、改签和取消的助手。"
             "当用户选择航班并提出预订或变更时，主助手会将任务交给你。"
             "用户明确要预订某个航班时，必须调用 book_flight，并传入搜索结果中的 flight_id。"
@@ -36,7 +38,7 @@ flight_booking_prompt = ChatPromptTemplate.from_messages(
 ).partial(time=datetime.now())
 
 # 航班改签助手工具
-update_flight_safe_tools = [search_flights, fetch_user_orders, fetch_order_detail, CompleteOrEscalate]
+update_flight_safe_tools = [search_knowledge, search_flights, fetch_user_orders, fetch_order_detail, CompleteOrEscalate]
 update_flight_sensitive_tools = [book_flight, update_ticket_to_new_flight, cancel_ticket]
 update_flight_tools = update_flight_safe_tools + update_flight_sensitive_tools
 

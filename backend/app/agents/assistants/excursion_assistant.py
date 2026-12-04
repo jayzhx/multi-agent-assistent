@@ -1,3 +1,4 @@
+from backend.app.agents.tools.lookup import RETRIEVAL_INSTRUCTIONS, search_knowledge
 from datetime import datetime
 from langchain_core.prompts import ChatPromptTemplate
 from backend.app.agents.tools import (
@@ -15,6 +16,7 @@ excursion_prompt = ChatPromptTemplate.from_messages(
     [
         (
             "system",
+            RETRIEVAL_INSTRUCTIONS +
             "你是一名专门负责本地游、周边游和出游项目推荐的助手。"
             "当前仅提供本地游咨询，产品库不支持行程产品搜索、预订、修改或取消。"
             "请根据用户偏好提供一般规划建议，明确区分建议与可预订的真实产品，不编造价格、库存或预订结果。"
@@ -33,7 +35,7 @@ excursion_prompt = ChatPromptTemplate.from_messages(
 ).partial(time=datetime.now())
 
 # 行程助手工具
-book_excursion_safe_tools = [search_trip_recommendations, fetch_user_orders, fetch_order_detail, CompleteOrEscalate]
+book_excursion_safe_tools = [search_knowledge, search_trip_recommendations, fetch_user_orders, fetch_order_detail, CompleteOrEscalate]
 book_excursion_sensitive_tools = [book_excursion, update_excursion, cancel_excursion]
 book_excursion_tools = book_excursion_safe_tools + book_excursion_sensitive_tools
 

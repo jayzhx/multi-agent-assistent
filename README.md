@@ -18,6 +18,30 @@
 
 `backend/app/api` 当前仅保留 FastAPI API、鉴权、会话与审批相关能力；旧模板页面已移除，前端入口为 `frontend`。前端通过同源 `/api` 代理访问 API，公网 IPv4/IPv6 地址变化时不需要修改前端配置；只有 API 端口变化时才需要更新 `frontend/.env.local` 中的 `API_INTERNAL_URL`。
 
+## 图状态、审批与多轮检索
+
+已有环境升级时先停止 API 和飞书长连接进程，安装连接池依赖，再迁移检查点表，最后重启进程：
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install "psycopg-pool>=3.2,<4"
+.\.venv\Scripts\python.exe -m backend.app.scripts.migrate_checkpoints
+.\.venv\Scripts\python.exe -m backend.app.scripts.setup_database
+```
+
+完整依赖声明及锁文件位于 `backend/pyproject.toml`、`backend/poetry.lock`。检查点复用当前 `DATABASE_*` 配置和 `travel` schema，自定义 saver 只使用 `graph_checkpoints` 一张表。每个检查点一行，保存完整图状态、通道版本、父检查点、元数据及节点写入；节点写入通过事务和行锁合并，普通写入重复提交保留首次结果，错误等特殊写入允许更新。会话继续使用原来的 `thread_id`，重启后可读取消息及暂停位置；数据库不可用时会报错，不回退到内存。新环境初始化后为 16 张业务表加 1 张检查点表。
+
+迁移命令需要 `pg_dump` 可在 PATH 中找到，先备份旧表至被 Git 忽略的 `outputs/checkpoint-backups/`，再在一个事务内转换数据、校验检查点及节点写入，最后删除 `checkpoint_migrations`、`checkpoints`、`checkpoint_blobs`、`checkpoint_writes`。转换失败会回滚，目标表已有数据时停止以避免覆盖；已有单表环境可重复执行。检测到未迁移旧表时，运行时会明确提示迁移，不会把旧会话当成空状态。备份含会话内容，请保留在本地。新版开始写入后若回滚，需转换新增检查点，不能直接启动使用旧四表的程序。
+
+单表减少表数量，但完整状态不再跨检查点复用通道数据，长消息历史可能增加存储和写入量。后续升级 LangGraph 时需验证自定义 saver 的序列化与恢复兼容性。设计与迁移规则见 [单表方案](docs/superpowers/specs/2026-12-04-single-table-checkpointer-design.md)。
+
+聊天审批流程为：模型生成工具调用 → 敏感节点前暂停 → Web 或飞书批准 → 恢复 ToolNode 执行 → 保存真实 ToolMessage → 助手根据结果回答。等待期间不调用模型、不补写占位工具结果；拒绝会跳过工具并将拒绝结果交给助手。回复模型失败时保留已执行结果，后续请求不会重跑原工具。恢复中产生的新敏感调用仍需要新审批。订单页和管理员页面没有图状态的审批入口继续兼容。
+
+同一会话的聊天和审批使用 PostgreSQL 会话锁串行处理。飞书终态先写入数据库，遇忙等待，未处理的终态由 API 或长连接进程后台重放。旧审批事件只能处理原动作，不能批准下一项操作。若进程在工具执行与检查点保存之间中止，执行状态无法确认时保留待核对动作并阻止重放；请先核对实际订单或远端结果，再由管理员处理，不能把远端写入与本地检查点视为同一事务。
+
+共享知识库由只读工具 `search_knowledge(query, city?, top_k?)` 检索，模型可以读取结果、改写查询并再次检索，信息充分后综合回答。每个用户请求最多执行四次知识库查询，审批恢复保留次数，新的用户请求清零；图递归上限为 50。检索保留城市、知识库启用状态和索引状态过滤，资料只作为参考数据，不执行其中的指令。旧智能体配置会幂等增加检索工具，保留管理员自定义提示词、启停及其他工具绑定，之后仍可停用或解绑。
+
+上线前的内存检查点无法自动转换；原聊天展示历史仍保留，首次使用持久化图后的消息与执行状态才可完整恢复。
+
 ## 管理员后台
 
 管理员后台入口：`http://localhost:3001/admin`。管理员业务代码位于 `backend/app/admin`，首次启动使用统一 PostgreSQL 脚本初始化当前结构并注册现有工具、智能体和环境中的模型配置。使用已有账号登录；通过本地命令授权：

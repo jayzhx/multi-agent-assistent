@@ -1,8 +1,12 @@
+import asyncio
+import logging
+
 from backend.app.services.chat_service import process_user_decision
 from backend.app.db.user_data_manager import (
     get_action_by_external_instance,
     get_user_session,
     update_external_approval_status,
+    update_user_chat_history,
 )
 
 
@@ -25,12 +29,40 @@ async def apply_feishu_status(instance_code: str, external_status: str) -> str:
     decision = decisions.get(normalized_status)
     if decision is None:
         return f"飞书审批状态已同步为 {normalized_status}。"
+    if action["status"] != "pending":
+        return "该审批已处理或已失效。"
 
     session = get_user_session(action["session_id"])
-    return await process_user_decision(
+    response = await process_user_decision(
         {
             "session_id": action["session_id"],
             "config": session.get("config") or {},
+            "expected_request_id": action["action"].get("request_id"),
+            "lock_wait_seconds": 30,
         },
         decision,
     )
+    if response not in {"该审批已处理或已失效。", "未找到待处理操作。", "当前会话正在处理其他请求，请稍后重试。"}:
+        update_user_chat_history(action["session_id"], "[飞书审批通过]" if decision == "approve" else "[飞书审批拒绝]", response)
+    return response
+
+
+async def replay_pending_events():
+    """重放已落库但尚未领取的飞书终态，覆盖锁超时和进程重启。"""
+    from backend.app.db.database import get_connection
+
+    def pending_events():
+        with get_connection() as conn:
+            return conn.execute("""SELECT external_instance_code,external_status FROM pending_actions
+                WHERE status='pending' AND provider='feishu'
+                  AND external_status IN ('APPROVED','REJECTED') AND external_instance_code IS NOT NULL"""
+            ).fetchall()
+
+    while True:
+        try:
+            rows = await asyncio.to_thread(pending_events)
+            for instance_code, status in rows:
+                await apply_feishu_status(instance_code, status)
+        except Exception:
+            logging.getLogger(__name__).exception("重放飞书审批终态失败")
+        await asyncio.sleep(5)

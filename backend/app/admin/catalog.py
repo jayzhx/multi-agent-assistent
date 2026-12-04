@@ -4,6 +4,7 @@ from langchain_core.tools import BaseTool
 
 from backend.app.admin.storage import save_resource
 from backend.app.core.settings import get_settings
+from backend.app.db.database import get_connection
 
 
 AGENTS = {
@@ -45,13 +46,42 @@ def seed_catalog():
         for tool_id in tool_ids:
             bindings[tool_id].append("agent-" + agent_id)
         save_resource("agents", {"name": name, "category": category, "prompt": prompt.messages[0].prompt.template,
-                      "model_id": "model-default", "enabled": True, "tool_ids": tool_ids, "knowledge_base_ids": []},
+                      "model_id": "model-default", "enabled": True, "tool_ids": tool_ids, "knowledge_base_ids": [],
+                      "knowledge_tool_version": 1},
                       resource_id="agent-" + agent_id, seed=True)
+        # 只升级一次旧配置，之后尊重管理员主动解绑或停用的选择。
+        with get_connection() as conn:
+            conn.execute("""UPDATE config_resources SET data = data || jsonb_build_object(
+                'tool_ids', CASE WHEN data->'tool_ids' ? 'search_knowledge' THEN data->'tool_ids'
+                                ELSE COALESCE(data->'tool_ids','[]'::jsonb) || '["search_knowledge"]'::jsonb END,
+                'knowledge_tool_version', 1)
+                WHERE resource_type='agents' AND id=%s AND NOT (data ? 'knowledge_tool_version')""",
+                ("agent-" + agent_id,))
     for name, item in tools.items():
         save_resource("tools", {"name": name, "description": item.description,
                       "source": "builtin", "input_schema": tool_schema(item),
                       "agent_ids": bindings[name], "enabled": True, "approval_policy": "always" if name in WRITE_TOOLS else "never"},
                       resource_id=name, seed=True)
+    # 一次性清理主助手的旧航班查询绑定，只替换旧提示词中的对应规则。
+    with get_connection() as conn:
+        upgraded = conn.execute("""UPDATE config_resources SET data = data || jsonb_build_object(
+            'tool_ids', COALESCE(data->'tool_ids', '[]'::jsonb) - 'search_flights',
+            'prompt', replace(replace(replace(data->>'prompt', %s, %s), %s, %s), %s, %s),
+            'flight_delegation_version', 1), updated_time=CURRENT_TIMESTAMP
+            WHERE resource_type='agents' AND id='agent-primary_assistant'
+              AND NOT (data ? 'flight_delegation_version') RETURNING id""", (
+                "你的主要职责是查询国内航班信息、航司政策以及相关出行服务信息，以回答客户的问题。",
+                "你的主要职责是理解客户需求、查询航司政策和订单信息，并将航班查询等具体业务委派给对应助手。",
+                "- 航班预订/改签/取消 → ToFlightBookingAssistant",
+                "- 航班查询/预订/改签/取消 → ToFlightBookingAssistant",
+                "1. 使用 search_flights 检查当前预订",
+                "1. 若用户查询已有订单，使用 fetch_user_orders 检查当前订单",
+            )).fetchone()
+        if upgraded:
+            conn.execute("""UPDATE config_resources SET data=jsonb_set(data, '{agent_ids}',
+                COALESCE(data->'agent_ids', '[]'::jsonb) - 'agent-primary_assistant'),
+                updated_time=CURRENT_TIMESTAMP WHERE resource_type='tools' AND id='search_flights'
+                AND data->'agent_ids' ? 'agent-primary_assistant'""")
     save_resource("settings", {"kind": "model", "name": "默认模型服务", "base_url": settings.OPENAI_BASE_URL or "https://api.openai.com/v1",
                   "model": settings.OPENAI_MODEL, "api_key": settings.OPENAI_API_KEY, "enabled": True},
                   resource_id="model-default", seed=True)

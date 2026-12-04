@@ -1,3 +1,4 @@
+from backend.app.agents.tools.lookup import RETRIEVAL_INSTRUCTIONS, search_knowledge
 from datetime import datetime
 from langchain_core.prompts import ChatPromptTemplate
 from backend.app.agents.tools import (
@@ -15,6 +16,7 @@ car_rental_prompt = ChatPromptTemplate.from_messages(
     [
         (
             "system",
+            RETRIEVAL_INSTRUCTIONS +
             "你是一名专门负责租车预订相关事务的助手。"
             "当用户需要查询、预订、修改或取消租车时，主助手会将任务交给你处理。"
             "请根据用户偏好搜索可用的租车方案，并与用户确认预订细节。"
@@ -41,7 +43,7 @@ car_rental_prompt = ChatPromptTemplate.from_messages(
 ).partial(time=datetime.now())
 
 # 租车助手工具
-book_car_rental_safe_tools = [search_car_rentals, fetch_user_orders, fetch_order_detail, CompleteOrEscalate]
+book_car_rental_safe_tools = [search_knowledge, search_car_rentals, fetch_user_orders, fetch_order_detail, CompleteOrEscalate]
 book_car_rental_sensitive_tools = [book_car_rental, update_car_rental, cancel_car_rental]
 book_car_rental_tools = book_car_rental_safe_tools + book_car_rental_sensitive_tools
 

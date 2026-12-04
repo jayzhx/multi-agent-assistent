@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 
 from backend.app.db.database import get_connection
+from backend.app.db.checkpoints import CHECKPOINT_TABLES
 
 
 EXPECTED_TABLES = {
@@ -61,7 +62,7 @@ class UnifiedDatabaseSchemaTests(unittest.TestCase):
                 )
                 table_names = {row[0] for row in cursor.fetchall()}
 
-        self.assertEqual(table_names, EXPECTED_TABLES)
+        self.assertEqual(table_names, EXPECTED_TABLES | CHECKPOINT_TABLES)
 
 
 if __name__ == "__main__":

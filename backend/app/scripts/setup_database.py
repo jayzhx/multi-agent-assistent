@@ -5,6 +5,7 @@ from pathlib import Path
 
 from backend.app.db.database import get_connection
 from backend.app.core.settings import get_settings
+from backend.app.db.checkpoints import CHECKPOINT_TABLES, checkpoint_saver
 from backend.app.scripts.migrate_user_data import migrate_session_files
 
 
@@ -18,6 +19,7 @@ def init_database() -> None:
     with get_connection() as conn:
         with conn.cursor() as cursor:
             cursor.execute(schema_sql, prepare=False)
+    checkpoint_saver()
     print("PostgreSQL 数据库结构初始化成功。")
 
 
@@ -55,6 +57,7 @@ def verify_database() -> bool:
             )
             existing_tables = {row[0] for row in cursor.fetchall()}
 
+    expected_tables |= CHECKPOINT_TABLES
     missing_tables = expected_tables - existing_tables
     if missing_tables:
         print(f"缺少数据表：{', '.join(sorted(missing_tables))}")

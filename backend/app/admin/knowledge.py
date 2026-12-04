@@ -1,6 +1,7 @@
 import io
 import logging
 import uuid
+import re
 from pathlib import Path
 
 from fastapi import HTTPException
@@ -11,6 +12,8 @@ from backend.app.rag.knowledge_index import get_knowledge_index
 
 MAX_UPLOAD = 20 * 1024 * 1024
 logger = logging.getLogger(__name__)
+# 独立于已上传资料识别常见出行目的地，避免“新城市暂无资料”被误判为没有城市。
+TRAVEL_CITIES = set("北京 天津 上海 重庆 石家庄 太原 呼和浩特 沈阳 长春 哈尔滨 南京 杭州 合肥 福州 南昌 济南 郑州 武汉 长沙 广州 南宁 海口 成都 贵阳 昆明 拉萨 西安 兰州 西宁 银川 乌鲁木齐 台北 香港 澳门 深圳 珠海 汕头 佛山 东莞 惠州 中山 江门 肇庆 湛江 苏州 无锡 常州 镇江 扬州 南通 徐州 连云港 盐城 泰州 绍兴 宁波 温州 嘉兴 湖州 金华 台州 舟山 丽水 厦门 泉州 漳州 莆田 龙岩 黄山 芜湖 安庆 洛阳 开封 南阳 青岛 烟台 威海 潍坊 淄博 大同 晋中 运城 大连 丹东 鞍山 吉林 延吉 齐齐哈尔 牡丹江 乐山 宜宾 绵阳 南充 广元 都江堰 雅安 大理 丽江 西双版纳 曲靖 玉溪 腾冲 普洱 保山 三亚 儋州 桂林 柳州 北海 梧州 玉林 阳朔 遵义 安顺 铜仁 六盘水 张家界 岳阳 衡阳 湘潭 株洲 宜昌 襄阳 黄石 荆州 九江 景德镇 上饶 赣州 萍乡 秦皇岛 唐山 保定 邯郸 张家口 承德 鄂尔多斯 包头 呼伦贝尔 赤峰 酒泉 张掖 敦煌 嘉峪关 天水 宝鸡 咸阳 延安 汉中 喀什 伊宁 吐鲁番 阿勒泰 格尔木 日喀则 林芝 昌都 阿里".split())
 
 
 def document_rows(knowledge_id):
@@ -160,18 +163,33 @@ def delete_knowledge_index(knowledge_id):
         raise HTTPException(503, "向量索引删除失败，知识库已保留，请稍后重试。") from error
 
 
-def search_chunks(knowledge_ids, query, top_k=5, city=None):
-    if not knowledge_ids:
+def search_chunks(knowledge_ids, query, top_k=5, city=None, *, previous_queries=()):
+    if knowledge_ids is not None and not knowledge_ids:
         return []
     with get_connection(rows_as_dict=True) as conn:
         documents = conn.execute("""SELECT d.id,d.knowledge_id,d.city,d.index_status,k.data->>'status' AS knowledge_status
             FROM knowledge_doc d
             JOIN config_resources k ON k.id=d.knowledge_id
-            WHERE d.knowledge_id=ANY(%s) AND k.resource_type='knowledge'""", (knowledge_ids,)).fetchall()
+            WHERE k.resource_type='knowledge'
+            AND (%s::text[] IS NULL OR d.knowledge_id=ANY(%s::text[]))""", (knowledge_ids, knowledge_ids)).fetchall()
     city = city.strip() if city else ""
-    # 先识别绑定资料的城市，再判断可用性，避免目标城市停用或索引失败时串到其他城市。
-    cities = [city] if city else list(dict.fromkeys(row["city"] for row in documents if row["city"] and
-               (row["city"] in query or (row["city"].endswith("市") and row["city"][:-1] in query))))
+    # 先从当前问题及最近的用户问题识别城市，再判断资料可用性，避免目标城市不可用时串城。
+    cities = [city] if city else []
+    if not cities:
+        for text in (query, *previous_queries):
+            cities = list(dict.fromkeys(row["city"] for row in documents if row["city"] and
+                          (row["city"] in text or (row["city"].endswith("市") and row["city"][:-1] in text))))
+            # 即使新目的地没有资料，也不能回退到更早的城市。直辖市及明确目的地表达独立识别。
+            destinations = [name for name in TRAVEL_CITIES if name in text]
+            destinations.extend(re.findall(r"(?:改去|改到|换到|换去|前往|去|到)([\u4e00-\u9fff]{2,12}?)(?:旅游|旅行|出差|游玩|[，。？！\s]|$)", text))
+            destinations.extend(re.findall(r"([\u4e00-\u9fff]{2,8}市)", text))
+            if not cities and destinations:
+                return []
+            if cities:
+                break
+    # 智能体共享检索必须先确定城市；管理端指定知识库的检索仍可检查未标注城市的资料。
+    if knowledge_ids is None and not cities:
+        return []
     documents = [row for row in documents if row["knowledge_status"] == "active" and row["index_status"] == "completed"
                  and (not cities or row["city"] in cities)]
     if not documents:

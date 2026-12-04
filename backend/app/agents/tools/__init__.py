@@ -1,6 +1,6 @@
 # backend/app/app/services/tools/__init__.py
 
-from .lookup import lookup_policy, search_faq
+from .lookup import lookup_policy, search_faq, search_knowledge
 from .flights import (
     fetch_user_flight_information,
     search_flights,
@@ -29,6 +29,7 @@ from .excursions import (
 from .orders import fetch_order_detail, fetch_user_orders, retry_order_booking
 
 __all__ = [
+    "search_knowledge",
     "lookup_policy",
     "search_faq",
     "fetch_user_flight_information",

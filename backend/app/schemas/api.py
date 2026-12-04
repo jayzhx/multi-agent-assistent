@@ -1,6 +1,6 @@
 from datetime import date
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ChatMessage(BaseModel):
@@ -18,6 +18,17 @@ class AuthPayload(BaseModel):
 
 class RegisterPayload(AuthPayload):
     pass
+
+
+class ProfileUpdatePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    username: str = Field(min_length=1, max_length=80)
+
+
+class PasswordChangePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    current_password: str = Field(min_length=1)
+    new_password: str = Field(min_length=6)
 
 
 class OrderUpdatePayload(BaseModel):

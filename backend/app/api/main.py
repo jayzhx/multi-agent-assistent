@@ -6,6 +6,7 @@ import uuid
 import asyncio
 import json
 from typing import Literal
+from contextlib import asynccontextmanager
 
 from backend.app.services.chat_service import (
     process_user_decision,
@@ -22,6 +23,8 @@ from backend.app.schemas.api import (
     AuthPayload,
     ChatMessage,
     OrderUpdatePayload,
+    PasswordChangePayload,
+    ProfileUpdatePayload,
     RegisterPayload,
 )
 from backend.app.db.user_data_manager import (
@@ -41,6 +44,8 @@ from backend.app.core.auth_manager import (
     authenticate_user,
     create_auth_token,
     get_user_from_token,
+    update_user_profile,
+    change_user_password,
 )
 from backend.app.integrations.feishu.approval_service import (
     FeishuApprovalError,
@@ -60,7 +65,22 @@ from backend.app.integrations.feishu.event_service import (
 # 加载环境变量
 settings = get_settings()
 
-app = FastAPI()
+@asynccontextmanager
+async def lifespan(app):
+    from backend.app.integrations.feishu.event_service import replay_pending_events
+    replay_task = asyncio.create_task(replay_pending_events())
+    try:
+        yield
+    finally:
+        from contextlib import suppress
+        replay_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await replay_task
+        from backend.app.db.checkpoints import close_checkpointers
+        await asyncio.to_thread(close_checkpointers)
+
+
+app = FastAPI(lifespan=lifespan)
 initialize_auth_schema()
 
 from backend.app.admin.catalog import seed_catalog
@@ -135,6 +155,19 @@ def build_public_pending_action(action: dict) -> dict:
 
 
 async def create_pending_approval(session_id: str, action: dict) -> dict:
+    """使用与聊天相同的会话锁，避免覆盖正在执行的审批。"""
+    from backend.app.db.session_lock import SessionBusyError, session_lock
+    from backend.app.db.user_data_manager import get_processing_action
+    try:
+        async with session_lock(session_id):
+            if get_pending_action(session_id) or get_processing_action(session_id):
+                raise HTTPException(409, "当前会话已有待审批操作，请先处理。")
+            return await _create_pending_approval(session_id, action)
+    except SessionBusyError as error:
+        raise HTTPException(409, str(error)) from error
+
+
+async def _create_pending_approval(session_id: str, action: dict) -> dict:
     """保存待审批动作，并在配置完整时同步创建飞书实例。"""
     action_id = set_pending_action(session_id, action)
     instance_code = None
@@ -251,6 +284,26 @@ async def get_current_user_endpoint(request: Request):
         session_id = get_latest_user_session_id(current_user["id"]) or f"user-{current_user['id']}"
     apply_session_cookie(response, session_id)
     return response
+
+@app.patch("/auth/profile")
+async def update_current_profile(payload: ProfileUpdatePayload, current_user: dict = Depends(get_current_user)):
+    """修改当前登录用户的个人信息。"""
+    try:
+        user = update_user_profile(current_user["id"], payload.username)
+    except ValueError as error:
+        return JSONResponse(content={"error": str(error)}, status_code=400)
+    return {"user": build_public_user(user)}
+
+
+@app.post("/auth/password")
+async def update_current_password(payload: PasswordChangePayload, current_user: dict = Depends(get_current_user)):
+    """校验旧密码后修改当前账号的登录密码。"""
+    try:
+        change_user_password(current_user["id"], payload.current_password, payload.new_password)
+    except ValueError as error:
+        return JSONResponse(content={"error": str(error)}, status_code=400)
+    return {"success": True}
+
 
 @app.get("/")
 async def get_chat_page():
