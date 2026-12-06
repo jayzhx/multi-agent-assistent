@@ -42,7 +42,7 @@ Rolling 无可用房型且用户明确同意时，酒店助手可使用 `search_
 .\.venv\Scripts\python.exe -m backend.app.scripts.setup_database
 ```
 
-完整依赖声明及锁文件位于 `backend/pyproject.toml`、`backend/poetry.lock`。检查点复用当前 `DATABASE_*` 配置和 `travel` schema，自定义 saver 只使用 `graph_checkpoints` 一张表。每个检查点一行，保存完整图状态、通道版本、父检查点、元数据及节点写入；节点写入通过事务和行锁合并，普通写入重复提交保留首次结果，错误等特殊写入允许更新。会话继续使用原来的 `thread_id`，重启后可读取消息及暂停位置；数据库不可用时会报错，不回退到内存。新环境初始化后为 18 张业务表加 1 张检查点表。
+完整依赖声明及锁文件位于 `backend/pyproject.toml`、`backend/poetry.lock`。检查点复用当前 `DATABASE_*` 配置和 `travel` schema，自定义 saver 只使用 `graph_checkpoints` 一张表。每个检查点一行，保存完整图状态、通道版本、父检查点、元数据及节点写入；节点写入通过事务和行锁合并，普通写入重复提交保留首次结果，错误等特殊写入允许更新。会话继续使用原来的 `thread_id`，重启后可读取消息及暂停位置；数据库不可用时会报错，不回退到内存。新环境初始化后为 19 张业务表加 1 张检查点表。
 
 迁移命令需要 `pg_dump` 可在 PATH 中找到，先备份旧表至被 Git 忽略的 `outputs/checkpoint-backups/`，再在一个事务内转换数据、校验检查点及节点写入，最后删除 `checkpoint_migrations`、`checkpoints`、`checkpoint_blobs`、`checkpoint_writes`。转换失败会回滚，目标表已有数据时停止以避免覆盖；已有单表环境可重复执行。检测到未迁移旧表时，运行时会明确提示迁移，不会把旧会话当成空状态。备份含会话内容，请保留在本地。新版开始写入后若回滚，需转换新增检查点，不能直接启动使用旧四表的程序。
 
@@ -76,7 +76,9 @@ Rolling 无可用房型且用户明确同意时，酒店助手可使用 `search_
 
 城际交通分别展示航班与高铁建议，按城市间距离、接驳与预算提示适合的方式；同城游不推荐城际交通。未填写日期时不提供实时班次、余票或票价。Next.js 接口代理等待上限为 240 秒，覆盖后端 210 秒及前端 225 秒的生成等待时间，避免默认 30 秒代理提前中断。
 
-方案不写入聊天、订单或审批，不保存历史。收起侧栏后保留填写内容和生成结果；切换会话、退出或刷新页面会重置。高德配置与上方“路途规划”相同。
+生成方案不会自动保存，也不写入聊天、订单或审批。收起侧栏后保留填写内容和生成结果；未保存的方案在切换会话、退出或刷新页面后重置。高德配置与上方“路途规划”相同。
+
+点击“保存到我的行程”后，完整方案快照保存在当前账号下，可从 `/itineraries` 分页查看、打开详情并导出为 Markdown；详情复用已保存的行程和路线数据，不重新生成方案。同一保存请求幂等，不能覆盖已有快照；选择“暂不保存”后仍可在离开前保存。接口为 `POST/GET /travel-planning/saved-plans` 和 `GET /travel-planning/saved-plans/{id}`，均要求登录并按账号隔离。旧库升级可运行 `python -m backend.app.scripts.setup_database`，也可执行 `backend/app/migrations/004_saved_travel_plans.sql`。
 
 ## 管理员后台
 
@@ -129,7 +131,7 @@ FEISHU_ENABLED=true
 
 ## 当前数据库约定
 
-运行时以 PostgreSQL 的 `travel` schema 为准，共 18 张业务表。统一初始化脚本为 `backend/app/migrations/init_postgresql.sql`；`admin/schema.sql` 不再创建旧版管理表。旧 SQLite 和历史迁移脚本仅供参考，不用于当前库初始化。
+运行时以 PostgreSQL 的 `travel` schema 为准，共 19 张业务表。统一初始化脚本为 `backend/app/migrations/init_postgresql.sql`；`admin/schema.sql` 不再创建旧版管理表。旧 SQLite 和历史迁移脚本仅供参考，不用于当前库初始化。
 
 - 用户：`password` 保存密码哈希，`status` 为 1 启用、2 禁用，`roles` 为 1 管理员、2 普通用户。新注册账号显式启用；数据库默认禁用保持不变。工具内部用户标识由用户编号派生，不再依赖用户表的乘机人字段。
 - 产品和订单金额：`products.price`、`orders.total_amount`、明细 `unit_price/total_amount` 均直接保存元。改价不覆盖已有订单的单价快照。
