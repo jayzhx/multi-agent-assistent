@@ -44,9 +44,18 @@ export type ApprovalDetail = {
   action_type: string;
   title: string;
   fields: { label: string; value: string }[];
+  editable_dates?: {
+    start_date: string;
+    end_date: string;
+    start_label: string;
+    end_label: string;
+    duration_label: string;
+    unit_price: number;
+  };
 };
 export type PendingAction = {
   timestamp: number;
+  request_id?: string;
   approval_summary?: string;
   approval_details?: ApprovalDetail[];
   tool_calls: { id: string; name: string; args: Record<string, unknown> }[];

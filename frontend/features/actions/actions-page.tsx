@@ -3,26 +3,22 @@ import Link from "next/link";
 import { ArrowLeft, RefreshCw, ShieldCheck } from "lucide-react";
 import { useWorkspace } from "../chat/workspace-provider";
 import { ExecutionLog } from "../chat/execution-log";
-import { EmptyState, Notice, PageHeader, Spinner } from "../../components/ui";
+import { EmptyState, Notice, Spinner } from "../../components/ui";
 import { PendingCard } from "./pending-card";
 export function ActionsPage() {
   const workspace = useWorkspace();
   return (
     <div className="content-page">
-      <PageHeader
-        title="审批操作"
-        description="仅显示当前会话的待确认操作。查看其他操作，请先切换会话。"
-        actions={
-          <button
+      <header className="actions-page-header">
+        <button
             className="button secondary"
             disabled={workspace.busy || workspace.loading}
             onClick={() => void workspace.refresh(true)}
           >
             <RefreshCw size={17} aria-hidden="true" />
             刷新状态
-          </button>
-        }
-      />
+        </button>
+      </header>
       {workspace.error && <Notice>{workspace.error}</Notice>}
       {workspace.result && (
         <Notice kind="info">

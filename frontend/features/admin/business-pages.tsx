@@ -58,6 +58,7 @@ function KnowledgeDocuments({ knowledgeId, onChanged, onBusyChange, onCountsChan
     const file = form.get("file") as File;
     const city = String(form.get("city") ?? "").trim();
     await action.run(async () => {
+      if (!city) throw new Error("请填写所属城市。");
       if (!file.size || file.size > 20 * 1024 * 1024) throw new Error("文件不能为空，且不能超过 20 MB。");
       const result = await api<{ item: AdminItem }>(`/admin/knowledge/${knowledgeId}/documents?filename=${encodeURIComponent(file.name)}&city=${encodeURIComponent(city)}`,
         { method: "POST", body: file, headers: { "Content-Type": "application/octet-stream" } });
@@ -69,9 +70,9 @@ function KnowledgeDocuments({ knowledgeId, onChanged, onBusyChange, onCountsChan
   return <div className="stack">
     <form className="stack" ref={formRef} onSubmit={upload} aria-label="上传文档">
       <label className="field">本地文档<input type="file" name="file" accept=".md,.txt,.pdf,.docx" required /></label>
-      <label className="field">所属城市<input type="text" name="city" maxLength={100} placeholder="例如：上海；可选" /></label>
+      <label className="field">所属城市（必填）<input type="text" name="city" maxLength={100} placeholder="例如：上海" required /></label>
       <p className="muted">支持 md、txt、pdf、docx，最大 20 MB。扫描 PDF 需要先进行 OCR。</p>
-      <p className="muted">城市名用于精确过滤，不从文件名推断；留空的资料不参与指定城市的检索。</p>
+      <p className="muted">请填写资料所属城市，用于精确过滤，不从文件名推断。</p>
       <button className="button primary" disabled={action.busy}>{action.busy ? "正在处理…" : "上传并建立向量索引"}</button>
     </form>
     <button className="button secondary" disabled={action.busy || !state.data?.items.length} onClick={() => action.run(async () => {
@@ -88,12 +89,13 @@ function KnowledgeDocuments({ knowledgeId, onChanged, onBusyChange, onCountsChan
         event.preventDefault();
         const city = String(new FormData(event.currentTarget).get("city") ?? "").trim();
         void action.run(async () => {
+          if (!city) throw new Error("请填写所属城市。");
           const result = await api<{ item: AdminItem }>(`/admin/documents/${item.id}/retry?city=${encodeURIComponent(city)}`, { method: "POST" });
           reload();
           if (result.item.parse_status === "failed" || result.item.index_status === "failed") throw new Error(String(result.item.error));
         }, "文档城市已保存，向量索引已重建。");
       }}>
-        <label className="field">城市<input name="city" maxLength={100} defaultValue={String(item.city ?? "")} placeholder="未指定" /></label>
+        <label className="field">城市（必填）<input name="city" maxLength={100} defaultValue={String(item.city ?? "")} placeholder="例如：上海" required /></label>
         <button className="button secondary small" type="submit" disabled={action.busy}>保存城市并重建</button>
         <button className="button secondary small" type="button" aria-expanded={previewId === item.id} onClick={() => setPreviewId(previewId === item.id ? null : item.id)}>{previewId === item.id ? "收起内容" : "查看分块"}</button>
         <button className="button danger small" type="button" disabled={action.busy} onClick={() => {

@@ -48,6 +48,7 @@ type WorkspaceValue = {
   activate: (id: string) => Promise<void>;
   send: (message: string) => Promise<boolean>;
   decide: (decision: "approve" | "reject") => Promise<void>;
+  updateBookingDates: (toolIndex: number, startDate: string, endDate: string) => Promise<void>;
   requestOrder: (
     orderId: number,
     kind: "cancel" | "update" | "retry",
@@ -285,6 +286,33 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  async function updateBookingDates(toolIndex: number, startDate: string, endDate: string) {
+    if (locked.current || !pending) return;
+    locked.current = true;
+    setBusy(true);
+    setError("");
+    setResult("");
+    generation.current += 1;
+    try {
+      const data = await api<{ pending_action: PendingAction; feishu_instance_code: string | null; warning?: string | null }>(
+        "/pending-action/booking-dates",
+        { method: "POST", body: JSON.stringify({ tool_index: toolIndex, start_date: startDate, end_date: endDate, request_id: pending.request_id }) },
+      );
+      setPending(data.pending_action);
+      setPendingReady(true);
+      setResult(data.warning || (data.feishu_instance_code
+        ? "日期和金额已更新，新的飞书审批已提交。"
+        : "日期和金额已更新，请核对后批准。"),
+      );
+    } catch (error) {
+      setError(errorMessage(error));
+    } finally {
+      locked.current = false;
+      setBusy(false);
+      await refresh();
+    }
+  }
+
   async function requestOrder(
     orderId: number,
     kind: "cancel" | "update" | "retry",
@@ -349,6 +377,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         activate: switchSession,
         send,
         decide,
+        updateBookingDates,
         requestOrder,
       }}
     >

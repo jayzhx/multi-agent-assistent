@@ -18,7 +18,6 @@ import type { OrderListPayload } from "../../lib/types";
 import {
   EmptyState,
   Notice,
-  PageHeader,
   Pagination,
   Spinner,
   StatusBadge,
@@ -78,19 +77,6 @@ export function OrderList() {
   }
   return (
     <div className="content-page">
-      <PageHeader
-        title="我的订单"
-        actions={
-          <button
-            className="button secondary"
-            disabled={loading}
-            onClick={() => setRevision((value) => value + 1)}
-          >
-            <RefreshCw size={17} aria-hidden="true" />
-            刷新订单
-          </button>
-        }
-      />
       <section className="panel order-list-panel">
         <div className="toolbar order-toolbar">
           <div className="filter-fields">
@@ -127,6 +113,14 @@ export function OrderList() {
             <Search size={15} aria-hidden="true" />
             仅显示当前账号的订单
           </span>
+          <button
+            className="button secondary"
+            disabled={loading}
+            onClick={() => setRevision((value) => value + 1)}
+          >
+            <RefreshCw size={17} aria-hidden="true" />
+            刷新订单
+          </button>
         </div>
         {error ? (
           <div className="inset">

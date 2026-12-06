@@ -20,6 +20,7 @@ import { MessageContent } from "./message-content";
 import { ResponseFlow } from "./response-flow";
 import { useChatPanel } from "./chat-panel-provider";
 import { TravelSidebar } from "./travel-sidebar";
+import { useTravelPlanner } from "../travel-planning/use-travel-planner";
 
 const suggestions = [
   {
@@ -51,6 +52,7 @@ export function ChatWorkspace() {
   const workspace = useWorkspace();
   const { user } = useAuth();
   const panel = useChatPanel();
+  const travelPlanner = useTravelPlanner(user?.id, workspace.sessionId);
   const [draft, setDraft] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -257,9 +259,9 @@ export function ChatWorkspace() {
       </section>
       <div id="travel-panel-region" className="travel-panel-region" hidden={!panel.open}>
         {panel.open && (panel.isDocked
-          ? <TravelSidebar key={user?.id} showHeading={false} />
+          ? <TravelSidebar showHeading={false} planner={travelPlanner} />
           : <Dialog open title="出行辅助" className="travel-panel-dialog" onClose={panel.close}>
-              <TravelSidebar key={user?.id} showHeading={false} onNavigate={panel.close} />
+              <TravelSidebar showHeading={false} planner={travelPlanner} />
             </Dialog>)}
       </div>
     </div>

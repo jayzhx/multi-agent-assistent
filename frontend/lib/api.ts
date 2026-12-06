@@ -33,7 +33,7 @@ export function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   // 当前后端通过 Cookie 选择会话，相关请求按顺序执行，防止旧响应写回旧 Cookie。
   const sessionBound =
     path === '/session' || path.startsWith('/auth/') ||
-    (options.method === 'POST' && /^\/(sessions(?:\/|$)|chat$|approve-action$|reject-action$|orders\/[^/]+\/[^/]+-request$)/.test(path));
+    (options.method === 'POST' && /^\/(sessions(?:\/|$)|chat$|approve-action$|reject-action$|pending-action\/booking-dates$|orders\/[^/]+\/[^/]+-request$)/.test(path));
   if (!sessionBound) return fetchApi<T>(path, options);
   const request = sessionQueue.then(() => fetchApi<T>(path, options));
   sessionQueue = request.catch(() => undefined);

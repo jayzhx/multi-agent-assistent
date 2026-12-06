@@ -11,6 +11,7 @@ import {
   MessageSquare,
   PanelLeftClose,
   PanelRight,
+  Route,
   Ticket,
   X,
 } from "lucide-react";
@@ -26,6 +27,7 @@ import { AccountIdentity } from "./account-identity";
 const links = [
   { href: "/", label: "首页", icon: House, tone: "blue" },
   { href: "/travel", label: "出行服务", icon: MessageSquare, tone: "purple" },
+  { href: "/route-planning", label: "路途规划", icon: Route, tone: "blue" },
   { href: "/actions", label: "审批操作", icon: CheckCheck, tone: "teal" },
   { href: "/orders", label: "我的订单", icon: Ticket, tone: "cyan" },
 ];

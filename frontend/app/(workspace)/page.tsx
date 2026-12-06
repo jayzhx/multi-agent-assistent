@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight, CarFront, CheckCheck, Hotel, MessageSquare, Plane, Ticket } from "lucide-react";
-import { PageHeader } from "../../components/ui";
 import "./home.css";
 
 export const metadata: Metadata = { title: "首页 · 行序" };
@@ -20,7 +19,6 @@ const shortcuts = [
 export default function HomePage() {
   return (
     <div className="content-page workspace-home">
-      <PageHeader title="首页" description="查询出行信息，确认审批操作，随时查看你的订单。" />
       <section className="home-travel" aria-labelledby="home-travel-title">
         <div className="home-travel-copy">
           <span className="home-icon"><MessageSquare size={24} aria-hidden="true" /></span>
