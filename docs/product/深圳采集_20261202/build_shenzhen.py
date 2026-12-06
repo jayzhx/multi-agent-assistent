@@ -16,7 +16,7 @@ import xml.etree.ElementTree as ET
 sys.stdout.reconfigure(encoding="utf-8")
 BASE = Path(__file__).resolve().parent
 TEMPLATE = BASE.parent / "产品导入模版.xlsx"
-OUTPUT = BASE / "深圳_产品导入资料_全区域_20261202.xlsx"
+OUTPUT = BASE / "深圳_产品导入资料.xlsx"
 NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 ET.register_namespace("", NS)
 Q = lambda name: "{" + NS + "}" + name

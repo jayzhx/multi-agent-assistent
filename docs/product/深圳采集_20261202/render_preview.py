@@ -22,7 +22,7 @@ def wrap(text, selected_font, width):
             line += char
     return result + [line]
 
-with zipfile.ZipFile(base / "深圳_产品导入资料_全区域_20261202.xlsx") as package:
+with zipfile.ZipFile(base / "深圳_产品导入资料.xlsx") as package:
     for index, name in [(1, "flight_products"), (2, "hotel_products"), (3, "car_products"), (4, "待补充资料"), (5, "导入说明")]:
         sheet = ET.fromstring(package.read(f"xl/worksheets/sheet{index}.xml"))
         widths = [round(float(col.get("width")) * 7 + 5) for col in sheet.find("m:cols", ns)]
