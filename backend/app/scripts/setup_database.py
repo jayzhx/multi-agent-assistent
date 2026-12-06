@@ -30,6 +30,7 @@ def verify_database() -> bool:
     expected_tables = {
         "users",
         "user_sessions",
+        "saved_travel_plans",
         "config_resources",
         "knowledge_doc",
         "knowledge_chunks",

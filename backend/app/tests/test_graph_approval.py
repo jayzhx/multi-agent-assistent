@@ -15,6 +15,7 @@ from langgraph.graph import END, START, StateGraph
 
 with patch("qdrant_client.QdrantClient.get_collections", return_value=SimpleNamespace(collections=[])):
     from backend.app.services import chat_service
+    from backend.app.api.main import approve_action, reject_action
 from backend.app.admin.runtime import tool_node
 from backend.app.admin.catalog import seed_catalog
 from backend.app.core.auth_manager import create_user
@@ -127,6 +128,62 @@ class GraphApprovalTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("模型已读取", reply)
         self.assertIn("拒绝", reply)
         self.assertEqual(self.snapshot().next, ())
+
+    async def test_web_approval_returns_saved_results_without_waiting_for_model(self):
+        await self.pause()
+
+        response = await approve_action(None, self.session)
+        payload = json.loads(response.body)
+
+        self.assertIn("真实预订结果：酒店 1，订单 TEST-1", payload["response"])
+        self.assertNotIn("模型已读取", payload["response"])
+        self.assertEqual(self.executed, [1])
+        self.assertEqual(len(self.model_inputs), 1)
+        self.assertIsNone(payload["pending_action"])
+        self.assertIsNone(get_pending_action(self.session["session_id"]))
+        # 后续聊天从已保存的工具结果继续，不能再次执行已批准的预订。
+        reply = await chat_service.process_user_message(self.session, "刚才的结果是什么？")
+        self.assertIn("TEST-1", reply)
+        self.assertEqual(self.executed, [1])
+
+    async def test_web_approval_returns_all_tool_results(self):
+        self.call_count = 2
+        await self.pause()
+
+        response = await approve_action(None, self.session)
+        payload = json.loads(response.body)
+
+        self.assertIn("TEST-1", payload["response"])
+        self.assertIn("TEST-2", payload["response"])
+        self.assertEqual(self.executed, [1, 2])
+        self.assertEqual(len(self.model_inputs), 1)
+
+    async def test_web_approval_returns_execution_failure_without_success_message(self):
+        self.fail_tool = True
+        await self.pause()
+
+        response = await approve_action(None, self.session)
+        payload = json.loads(response.body)
+
+        self.assertIn("库存不足", payload["response"])
+        self.assertNotIn("成功", payload["response"])
+        self.assertEqual(len(self.model_inputs), 1)
+        self.assertIsNone(payload["pending_action"])
+        with get_connection() as conn:
+            status = conn.execute("SELECT status FROM pending_actions WHERE session_id=%s",
+                                 (self.session["session_id"],)).fetchone()[0]
+        self.assertEqual(status, "failed")
+
+    async def test_web_rejection_returns_without_running_tool_or_model(self):
+        await self.pause()
+
+        response = await reject_action(None, self.session)
+        payload = json.loads(response.body)
+
+        self.assertIn("拒绝", payload["response"])
+        self.assertEqual(self.executed, [])
+        self.assertEqual(len(self.model_inputs), 1)
+        self.assertIsNone(payload["pending_action"])
 
     async def test_failure_is_returned_to_model_and_marks_action_failed(self):
         self.fail_tool = True

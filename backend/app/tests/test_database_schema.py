@@ -9,6 +9,7 @@ from backend.app.db.checkpoints import CHECKPOINT_TABLES
 EXPECTED_TABLES = {
     "users",
     "user_sessions",
+    "saved_travel_plans",
     "config_resources",
     "knowledge_doc",
     "knowledge_chunks",

@@ -183,6 +183,28 @@ def get_latest_user_session_id(user_id: int) -> Optional[str]:
     return sessions[0]["session_id"] if sessions else None
 
 
+def delete_user_session(session_id: str, user_id: int) -> bool:
+    """校验归属后删除聊天及图状态，保留业务审计日志。"""
+    with get_connection() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "SELECT session_id FROM user_sessions WHERE session_id=%s AND user_id=%s FOR UPDATE",
+                (session_id, user_id),
+            )
+            if cursor.fetchone() is None:
+                return False
+            cursor.execute(
+                "SELECT 1 FROM pending_actions WHERE session_id=%s AND status IN ('pending', 'processing') LIMIT 1",
+                (session_id,),
+            )
+            if cursor.fetchone() is not None:
+                raise ValueError("此会话有未完成审批，请先处理后再删除。")
+            cursor.execute("DELETE FROM graph_checkpoints WHERE thread_id=%s", (session_id,))
+            cursor.execute("DELETE FROM operation_log WHERE session_id=%s AND log_type='response_trace'", (session_id,))
+            cursor.execute("DELETE FROM user_sessions WHERE session_id=%s AND user_id=%s", (session_id, user_id))
+    return True
+
+
 def sync_session_identity(
     session_id: str,
     user_profile: Dict[str, Any],

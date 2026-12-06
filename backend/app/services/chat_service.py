@@ -254,7 +254,7 @@ async def process_user_message(session_data, user_message, emit=None, booking_ac
         return "处理您的请求时发生了异常错误，请稍后重试。"
 
 
-async def process_user_decision(session_data, decision):
+async def process_user_decision(session_data, decision, *, summarize=True):
     if not approvals_enabled():
         return APPROVAL_DISABLED_MESSAGE
     if not WEB_APP_AVAILABLE:
@@ -306,6 +306,9 @@ async def process_user_decision(session_data, decision):
             errors = [message_text(message) for message in results if getattr(message, "status", "success") == "error"]
             resolve_pending_action(session_data["session_id"], decision, error_message="\n".join(errors) or None)
             resolved = True
+            if not summarize:
+                # 网页直接反馈已持久化的执行结果，剩余模型节点由后续对话继续。
+                return "\n".join(message_text(message) for message in results)
             prior_ids = {message.id for message in snapshot.values.get("messages", [])}
             try:
                 result = await asyncio.to_thread(multi_agentic_graph.invoke, None, config)

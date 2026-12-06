@@ -31,6 +31,7 @@ from backend.app.schemas.api import (
     ApprovalBookingDatesPayload,
 )
 from backend.app.db.user_data_manager import (
+    delete_user_session,
     get_latest_user_session_id,
     get_user_session,
     get_user_sessions,
@@ -391,6 +392,28 @@ async def activate_session_endpoint(
     apply_session_cookie(response, session_id)
     return response
 
+@app.delete("/sessions/{session_id}")
+async def delete_session_endpoint(
+    session_id: str,
+    request: Request,
+    current_user: dict = Depends(get_current_user),
+):
+    """只删除当前用户的会话，避免与正在执行的聊天或审批冲突。"""
+    from backend.app.db.session_lock import SessionBusyError, session_lock
+    if not session_belongs_to_user(session_id, current_user["id"]):
+        raise HTTPException(404, "会话不存在或不属于当前用户。")
+    try:
+        async with session_lock(session_id):
+            if not await asyncio.to_thread(delete_user_session, session_id, current_user["id"]):
+                raise HTTPException(404, "会话不存在或不属于当前用户。")
+    except (SessionBusyError, ValueError) as error:
+        raise HTTPException(409, str(error)) from error
+    response = JSONResponse(content={"success": True})
+    if request.cookies.get("session_id") == session_id:
+        response.delete_cookie("session_id")
+    return response
+
+
 async def process_chat_turn(session_data, chat_message, forward=None):
     """为两个聊天入口收集本轮卡片并保存会话历史。"""
     steps = {}
@@ -578,13 +601,15 @@ async def approve_action(request: Request, session_data: dict = Depends(get_sess
     try:
         # Process the user's approval decision
         from backend.app.services.chat_service import process_user_decision
-        ai_response = await process_user_decision(session_data, "approve")
+        ai_response = await process_user_decision(session_data, "approve", summarize=False)
 
         # Update the user's chat history
         update_user_chat_history(session_data["session_id"], "[User approved action]", ai_response)
 
-        # Return the AI response
-        return JSONResponse(content={"response": ai_response})
+        # 同步返回最新审批状态，页面无需等待额外刷新才能移除已处理的操作。
+        pending_action = get_pending_action(session_data["session_id"])
+        return JSONResponse(content={"response": ai_response, "pending_action":
+            build_public_pending_action(pending_action) if pending_action else None})
 
     except Exception as e:
         # Log the error for debugging
@@ -602,13 +627,15 @@ async def reject_action(request: Request, session_data: dict = Depends(get_sessi
     try:
         # Process the user's rejection decision
         from backend.app.services.chat_service import process_user_decision
-        ai_response = await process_user_decision(session_data, "reject")
+        ai_response = await process_user_decision(session_data, "reject", summarize=False)
 
         # Update the user's chat history
         update_user_chat_history(session_data["session_id"], "[User rejected action]", ai_response)
 
-        # Return the AI response
-        return JSONResponse(content={"response": ai_response})
+        # 拒绝操作同样立即同步审批状态。
+        pending_action = get_pending_action(session_data["session_id"])
+        return JSONResponse(content={"response": ai_response, "pending_action":
+            build_public_pending_action(pending_action) if pending_action else None})
 
     except Exception as e:
         # Log the error for debugging
