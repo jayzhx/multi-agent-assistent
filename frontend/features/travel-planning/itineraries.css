@@ -1,0 +1,33 @@
+.itinerary-page .page-header { margin-bottom: 24px; }
+.itinerary-page-actions { display: flex; justify-content: flex-end; margin-bottom: 24px; }
+.itinerary-list-panel { overflow: hidden; }
+.itinerary-items { display: grid; }
+.itinerary-item { display: flex; align-items: center; gap: 18px; padding: 24px; color: var(--text); text-decoration: none; }
+.itinerary-item + .itinerary-item { border-top: 1px solid var(--line); }
+.itinerary-item:hover { background: var(--surface-muted); }
+.itinerary-icon { display: grid; place-items: center; flex-shrink: 0; width: 48px; height: 48px; background: var(--primary-soft); color: var(--primary); border-radius: 12px; }
+.itinerary-identity { flex: 1; min-width: 0; }
+.itinerary-identity h2 { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.itinerary-facts { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 8px; color: var(--muted); font-size: 12px; }
+.itinerary-facts > span { display: inline-flex; align-items: center; gap: 5px; }
+.itinerary-facts svg { flex-shrink: 0; }
+.itinerary-identity > small { display: block; margin-top: 8px; color: var(--muted); font-size: 12px; }
+.itinerary-amount { display: grid; flex-shrink: 0; gap: 5px; text-align: right; }
+.itinerary-amount > small { color: var(--muted); font-size: 12px; }
+.itinerary-amount > strong { font-size: 18px; font-variant-numeric: tabular-nums; }
+.itinerary-item > svg { flex-shrink: 0; color: var(--muted); }
+.itinerary-back { margin-bottom: 20px; min-height: 44px; }
+.itinerary-detail-page { max-width: 1100px; }
+.itinerary-detail-panel { padding: 24px; }
+.itinerary-detail-panel .trip-overview { background: var(--surface-muted); }
+.itinerary-detail-panel .trip-result-section > h3 { font-size: 15px; }
+.itinerary-detail-panel .trip-transport-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.itinerary-detail-panel .trip-overview > p:not(.trip-eyebrow), .itinerary-detail-panel .trip-result-section > p { font-size: 14px; }
+.itinerary-detail-panel .trip-tips ul { font-size: 13px; }
+@media (max-width: 767px) {
+  .itinerary-item { flex-wrap: wrap; gap: 14px; padding: 20px 16px; }
+  .itinerary-identity { flex-basis: calc(100% - 62px); }
+  .itinerary-amount { flex: 1; text-align: left; padding-left: 62px; }
+  .itinerary-detail-panel { padding: 16px; }
+  .itinerary-detail-panel .trip-transport-options { grid-template-columns: minmax(0, 1fr); }
+}

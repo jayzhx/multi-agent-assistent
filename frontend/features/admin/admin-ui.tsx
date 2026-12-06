@@ -15,6 +15,7 @@ import {
 } from "react";
 import { useAdminCanLeave, useAdminDraft, useAdminDraftMemory } from "./admin-shell";
 import { Dialog } from "../../components/ui";
+import { Select } from "../../components/select";
 
 export function AdminDrawer({ open, title, onClose, children }: {
   open: boolean; title: string; onClose: () => void; children: ReactNode;
@@ -169,9 +170,9 @@ export function SelectField({
           </span>
         )}
       </label>
-      <select {...props} id={id}>
+      <Select {...props} id={id}>
         {children}
-      </select>
+      </Select>
     </div>
   );
 }

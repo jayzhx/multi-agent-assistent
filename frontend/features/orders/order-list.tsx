@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Select } from "../../components/select";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -9,7 +10,6 @@ import {
   Hotel,
   Plane,
   RefreshCw,
-  Search,
   Ticket,
   TrainFront,
 } from "lucide-react";
@@ -84,7 +84,8 @@ export function OrderList() {
           <div className="filter-fields">
             <label className="field compact-field">
               服务类型
-              <select
+              <Select
+                aria-label="服务类型"
                 value={type}
                 onChange={(event) => change("type", event.target.value)}
               >
@@ -94,11 +95,12 @@ export function OrderList() {
                     {label}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
             <label className="field compact-field">
               订单状态
-              <select
+              <Select
+                aria-label="订单状态"
                 value={status}
                 onChange={(event) => change("status", event.target.value)}
               >
@@ -108,13 +110,9 @@ export function OrderList() {
                 <option value="3">已确认</option>
                 <option value="4">已取消</option>
                 <option value="5">处理失败</option>
-              </select>
+              </Select>
             </label>
           </div>
-          <span className="muted list-hint">
-            <Search size={15} aria-hidden="true" />
-            仅显示当前账号的订单
-          </span>
           <button
             className="button secondary"
             disabled={loading}
@@ -222,9 +220,6 @@ export function OrderList() {
           />
         )}
       </section>
-      <p className="page-footnote">
-        预订与变更以实际供应商处理结果为准，敏感操作需要先确认。
-      </p>
     </div>
   );
 }

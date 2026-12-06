@@ -1,10 +1,8 @@
 .trip-sidebar { padding: 0 18px 24px; color: var(--text); }
 .trip-sidebar .travel-sidebar-heading { padding-top: 18px; }
-.trip-intro { display: flex; align-items: center; gap: 12px; padding-top: 24px; }
+.trip-intro { display: flex; align-items: center; gap: 12px; padding: 24px 0; }
 .trip-intro-icon { display: grid; place-items: center; width: 42px; height: 42px; flex-shrink: 0; border-radius: 12px; color: var(--primary); background: var(--primary-soft); }
 .trip-intro h3 { font-size: 17px; font-weight: 650; }
-.trip-intro p { font-size: 12px; color: var(--muted); margin-top: 2px; }
-.trip-scope { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 11px; padding: 16px 0 22px; }
 .trip-status { padding-bottom: 14px; font-size: 12px; }
 .trip-form fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 18px; min-width: 0; }
 .trip-city-fields { display: grid; gap: 18px; }
@@ -17,16 +15,11 @@
 .trip-input-wrap > span { font-size: 12px; flex-shrink: 0; }
 .trip-input-wrap:has([aria-invalid="true"]) { border-color: var(--danger); }
 .trip-field-error { color: var(--danger); font-size: 11px; }
-.trip-field-hint { color: var(--muted); font-size: 11px; }
 .trip-number-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .trip-form-actions { display: grid; gap: 10px; justify-items: stretch; margin-top: 24px; }
 .trip-generate { width: 100%; min-height: 44px; justify-content: center; }
 .trip-form-actions > .text-button { justify-self: center; font-size: 12px; }
 .trip-loading-hint { font-size: 12px; color: var(--muted); margin-top: 12px; }
-.trip-form-note { border-top: 1px solid var(--line); padding-top: 20px; margin-top: 26px; }
-.trip-form-note strong { font-size: 12px; font-weight: 600; }
-.trip-form-note p { margin-top: 6px; font-size: 11px; color: var(--muted); line-height: 1.8; }
-.trip-form-note small { display: block; margin-top: 8px; font-size: 11px; color: var(--muted); }
 .trip-result-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 18px 0; }
 .trip-result-header .text-button { font-size: 12px; }
 .trip-generated-label { color: var(--success); font-size: 11px; }
@@ -104,4 +97,10 @@
 .trip-tips li + li { margin-top: 6px; }
 .trip-tips > .trip-source { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 12px; font-size: 10px; color: var(--muted); overflow-wrap: anywhere; }
 .travel-panel-dialog .trip-sidebar { padding: 0 0 12px; }
+.trip-save-choice { border-top: 1px solid var(--line); margin-top: 24px; padding-top: 20px; display: grid; gap: 12px; }
+.trip-save-choice h3 { font-size: 13px; }
+.trip-save-choice > p { font-size: 12px; color: var(--muted); line-height: 1.7; }
+.trip-save-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.trip-save-actions .button { flex: 1 1 auto; justify-content: center; min-height: 44px; }
+.trip-save-choice > .trip-save-success { display: flex; align-items: center; gap: 7px; color: var(--success); }
 @media (prefers-reduced-motion: no-preference) { .trip-day > summary > svg, .trip-leg-toggle > svg { transition: transform 150ms ease; } }

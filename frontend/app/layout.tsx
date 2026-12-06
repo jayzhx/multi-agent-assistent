@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
 import "./theme.css";
+import "../components/select.css";
 import { AuthProvider } from "../features/auth/auth-provider";
 import { restoreTheme } from "../lib/theme";
 

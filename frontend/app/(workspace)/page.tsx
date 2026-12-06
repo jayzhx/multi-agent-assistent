@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, CarFront, CheckCheck, Hotel, MessageSquare, Plane, Ticket } from "lucide-react";
+import { ArrowRight, ArrowUpRight, CarFront, CheckCheck, Hotel, MessageSquare, Ticket, TrainFront } from "lucide-react";
 import "./home.css";
 
 export const metadata: Metadata = { title: "首页 · 行序" };
 
 const services = [
-  { title: "航班查询", description: "查询航线，了解改签政策", icon: Plane },
+  { title: "交通助手", description: "查询航班、高铁和火车，了解退改政策", icon: TrainFront },
   { title: "酒店查询", description: "挑选酒店，安排目的地住宿", icon: Hotel },
   { title: "租车查询", description: "选择车型，规划取还车安排", icon: CarFront },
 ];

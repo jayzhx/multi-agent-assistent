@@ -33,6 +33,7 @@ export function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   // 当前后端通过 Cookie 选择会话，相关请求按顺序执行，防止旧响应写回旧 Cookie。
   const sessionBound =
     path === '/session' || path.startsWith('/auth/') ||
+    (options.method === 'DELETE' && path.startsWith('/sessions/')) ||
     (options.method === 'POST' && /^\/(sessions(?:\/|$)|chat$|approve-action$|reject-action$|pending-action\/booking-dates$|orders\/[^/]+\/[^/]+-request$)/.test(path));
   if (!sessionBound) return fetchApi<T>(path, options);
   const request = sessionQueue.then(() => fetchApi<T>(path, options));
@@ -68,7 +69,7 @@ function isProduct(value: unknown) {
 
 function validTravelResult(value: unknown) {
   return isRecord(value) && hasStrings(value, ["search_id", "queried_at", "expires_at", "raw_text"]) &&
-    value.source === "meituan" && isProduct(value.product_type) && isRecord(value.query) &&
+    (value.source === "meituan" || value.source === "rolling") && isProduct(value.product_type) && isRecord(value.query) &&
     Array.isArray(value.candidates) && value.candidates.every((candidate) =>
       isRecord(candidate) && hasStrings(candidate, ["candidate_id", "title", "source_url", "raw_price"]) &&
       candidate.product_type === value.product_type &&

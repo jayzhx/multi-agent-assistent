@@ -79,11 +79,63 @@ test("预订操作原样发送，流式查询结果和草稿事件完整保留",
   }
 });
 
+test("Rolling 酒店搜索和房型报价在流中保留，并继续接收草稿及完成事件", async () => {
+  const originalFetch = globalThis.fetch;
+  const result_set = {
+    search_id: "hotel-search", product_type: "hotel", source: "rolling",
+    queried_at: "2026-12-06T11:00:00+08:00", expires_at: "2026-12-06T12:00:00+08:00",
+    raw_text: "", query: { location: "深圳", checkin_date: "2026-12-10", checkout_date: "2026-12-12" },
+    candidates: [{
+      candidate_id: "hotel-1", source: "rolling", product_type: "hotel", title: "测试酒店",
+      source_url: "https://rollinggo.cn/hotel", raw_price: "263", price: "263.00",
+      price_basis: "per_room_night", bookable: false,
+      blocking_reasons: ["请查看并选择具体房型套餐后创建本地预订草稿。"],
+      details: { hotel_name: "测试酒店", rolling_hotel_id: 1036244, room_type: "" },
+    }],
+  };
+  const rooms = {
+    ...result_set, search_id: "room-search",
+    candidates: [{ ...result_set.candidates[0], candidate_id: "room-1", title: "标准大床房",
+      bookable: true, blocking_reasons: [],
+      details: { hotel_name: "测试酒店", rolling_hotel_id: 1036244, rolling_rate_plan_id: "rate-1", room_type: "标准大床房" } }],
+  };
+  const draft = {
+    draft_id: "hotel-draft", revision: 1, source: "rolling", product_type: "hotel", product_id: 12,
+    search_id: "room-search", candidate_id: "room-1", title: "标准大床房",
+    details: { ...rooms.candidates[0].details, ...result_set.query, guest_names: ["张三"], room_count: 1 },
+    missing_fields: [], ready: true, total_amount: "526.00", source_url: result_set.candidates[0].source_url,
+    expires_at: result_set.expires_at, quote_notice: "按 Rolling 房型均价计算本地模拟金额，非供应商最终成交价。",
+  };
+  const events = [
+    { type: "travel_results", result_set },
+    { type: "delta", content: "已查询到酒店，请核对房型和报价。" },
+    { type: "travel_results", result_set: rooms },
+    { type: "booking_draft", draft },
+    { type: "done", response: "请核对酒店预订信息。" },
+  ];
+  try {
+    globalThis.fetch = async () => streamResponse(events.map(event => "data: " + JSON.stringify(event) + "\n\n").join(""), 7);
+    const received = [];
+    await client.streamChat("预订深圳酒店", event => received.push(event));
+    assert.deepEqual(received, events);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("无效的结构化事件不传入渲染层", async () => {
   const originalFetch = globalThis.fetch;
   try {
     for (const event of [
       { type: "travel_results", result_set: { search_id: "search-1", candidates: null } },
+      { type: "travel_results", result_set: {
+        search_id: "search-1", product_type: "hotel", source: "unknown", raw_text: "", query: {},
+        queried_at: "2026-12-06T11:00:00+08:00", expires_at: "2026-12-06T12:00:00+08:00", candidates: [],
+      } },
+      { type: "travel_results", result_set: {
+        search_id: "search-1", product_type: "hotel", source: "rolling", raw_text: "", query: {},
+        queried_at: "2026-12-06T11:00:00+08:00", expires_at: "2026-12-06T12:00:00+08:00", candidates: [null],
+      } },
       { type: "booking_draft", draft: { draft_id: "draft-1", revision: "2" } },
     ]) {
       globalThis.fetch = async () => streamResponse("data: " + JSON.stringify(event) + "\n\n");

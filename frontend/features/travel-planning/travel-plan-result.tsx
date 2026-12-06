@@ -28,13 +28,13 @@ function LegRoute({ leg, expanded, onToggle }: { leg: TravelLeg; expanded: boole
   </div>;
 }
 
-export function TravelPlanResult({ plan, onEdit }: { plan: TravelPlan; onEdit: () => void }) {
+export function TravelPlanResult({ plan, onEdit }: { plan: TravelPlan; onEdit?: () => void }) {
   const [selectedLeg, setSelectedLeg] = useState("");
   return <div className="trip-result">
-    <header className="trip-result-header">
+    {onEdit && <header className="trip-result-header">
       <button type="button" className="text-button" onClick={onEdit}><ArrowLeft size={14} aria-hidden="true" />修改条件</button>
       <span className="trip-generated-label">方案已生成</span>
-    </header>
+    </header>}
     <section className="trip-overview" aria-label="方案总览">
       <p className="trip-eyebrow">{plan.request.origin} → {plan.request.destination}</p>
       <h3 tabIndex={-1} className="trip-result-title">{plan.title}</h3>

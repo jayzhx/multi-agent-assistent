@@ -176,8 +176,9 @@ export function ChatWorkspace() {
                       </span>
                     </div>
                     <div className="message-bubble" aria-busy={message.streaming || undefined}>
-                      {message.role === "assistant" && (message.streaming || !!message.steps?.length) && (
-                        <ResponseFlow steps={message.steps ?? []} streaming={message.streaming} failed={message.failed} />
+                      {message.role === "assistant" && (message.streaming || !!message.steps?.length || message.startedAt != null) && (
+                        <ResponseFlow steps={message.steps ?? []} streaming={message.streaming} failed={message.failed}
+                          startedAt={message.startedAt} completedAt={message.completedAt} />
                       )}
                       {message.role === "assistant" ? (
                         <>
@@ -227,9 +228,6 @@ export function ChatWorkspace() {
               disabled={workspace.loading || workspace.busy}
             />
             <div className="composer-bottom">
-              <span>
-                预订、取消和变更需确认后执行
-              </span>
               <button
                 className="button primary send-button"
                 type="submit"

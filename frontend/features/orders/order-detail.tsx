@@ -1,4 +1,5 @@
 "use client";
+import { Select } from "../../components/select";
 
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
@@ -274,10 +275,10 @@ export function OrderDetail({ id }: { id: string }) {
           {action === "update" ? <>
             {["meituan", "rolling"].includes(String(order.booking_snapshot?.source)) && <label className="field">
               变更方式
-              <select value={useDraft ? "draft" : "direct"} disabled={busy} onChange={(event) => setUseDraft(event.target.value === "draft")}>
+              <Select aria-label="变更方式" value={useDraft ? "draft" : "direct"} disabled={busy} onChange={(event) => setUseDraft(event.target.value === "draft")}>
                 <option value="direct">{transport ? "填写目标产品" : "填写变更条件"}</option>
                 <option value="draft">使用当前会话的已保存草稿</option>
-              </select>
+              </Select>
             </label>}
             {useDraft ? <>
               <label className="field">草稿 ID<input name="draft_id" required disabled={busy} /></label>

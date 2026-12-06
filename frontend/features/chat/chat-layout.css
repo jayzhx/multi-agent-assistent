@@ -41,15 +41,28 @@
 .travel-booking-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
 .travel-booking-actions .button { min-height: 44px; white-space: normal; }
 .travel-booking-form { display: grid; gap: 8px; }
-.travel-booking-fields { min-inline-size: 0; border: 0; padding: 0; }
+.travel-booking-fields { grid-template-columns: minmax(0, 1fr); gap: 14px; min-inline-size: 0; border: 0; padding: 0; }
 .travel-booking-fields input, .travel-booking-fields textarea { width: 100%; min-width: 0; }
-.travel-booking-names { grid-column: 1 / -1; }
-.travel-passengers { grid-column: 1 / -1; display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-muted); container-type: inline-size; }
+.travel-stay, .travel-passengers { grid-column: 1 / -1; display: grid; gap: 16px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-muted); container-type: inline-size; }
+.travel-stay-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 24px; }
+.travel-booking-field { display: grid; grid-template-columns: 98px minmax(0, 1fr); gap: 8px; align-items: center; min-width: 0; font-size: 13px; }
+.travel-booking-field > span, .travel-booking-field > label { white-space: nowrap; }
+.travel-booking-field > input { min-height: 40px; padding: 8px 10px; background: var(--surface); }
+.travel-number-field { display: grid; grid-template-columns: 34px minmax(0, 1fr) 34px; min-width: 0; min-height: 40px; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); }
+.travel-number-field:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
+.travel-number-field input { min-height: 38px; padding: 6px 4px; border: 0; border-radius: 0; text-align: center; box-shadow: none; outline: none; background: var(--surface); }
+.travel-number-field button { display: grid; place-items: center; padding: 0; border: 0; background: var(--surface-muted); color: var(--muted); }
+.travel-number-field button:first-child { border-right: 1px solid var(--line); }
+.travel-number-field button:last-child { border-left: 1px solid var(--line); }
+.travel-number-field button:hover:not(:disabled) { color: var(--primary); background: var(--primary-soft); }
+.travel-number-field button:focus-visible { outline: 2px solid var(--primary); outline-offset: -3px; }
+.travel-number-field button:disabled { cursor: not-allowed; opacity: 0.45; }
 .travel-passenger-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
 .travel-passenger-heading strong { font-size: 13px; }
 .travel-passenger-heading small { color: var(--muted); font-size: 12px; }
 .travel-passenger-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) 32px; align-items: center; gap: 12px; }
-.travel-passenger-field { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; }
+.travel-passenger-row.names-only { grid-template-columns: minmax(0, 1fr) 32px; }
+.travel-passenger-field { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; min-width: 0; font-size: 13px; }
 .travel-passenger-field > span { flex-shrink: 0; white-space: nowrap; }
 .travel-passenger-field input { min-height: 40px; padding: 8px 10px; background: var(--surface); }
 .required-mark { color: var(--danger); }
@@ -57,14 +70,19 @@
 .travel-passenger-add:hover:not(:disabled) { background: var(--primary-soft); }
 .travel-passenger-remove { display: grid; place-items: center; width: 32px; height: 36px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); background: var(--surface); }
 .travel-passenger-remove:hover:not(:disabled) { color: var(--danger); border-color: var(--danger); }
+@container (max-width: 620px) {
+  .travel-stay-fields { grid-template-columns: minmax(0, 1fr); }
+}
 @container (max-width: 540px) {
-  .travel-passenger-row { position: relative; grid-template-columns: minmax(0, 1fr); gap: 10px; padding-right: 40px; }
+  .travel-passenger-row, .travel-passenger-row.names-only { position: relative; grid-template-columns: minmax(0, 1fr); gap: 10px; padding-right: 40px; }
   .travel-passenger-field { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 4px; }
   .travel-passenger-remove { position: absolute; right: 0; top: 2px; }
   .travel-passenger-row > span { display: none; }
   .travel-passenger-row + .travel-passenger-row { padding-top: 12px; border-top: 1px solid var(--line); }
   .travel-passenger-row + .travel-passenger-row .travel-passenger-remove { top: 14px; }
 }
+.flow-timing { display: inline-flex; align-items: center; flex-shrink: 0; gap: 5px; margin-left: auto; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-muted); color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.flow-timing + .flow-spinner { margin-left: 0; }
 .travel-sidebar { height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; border-left: 1px solid var(--line); background: var(--bg); padding: 0 20px 20px; }
 .travel-sidebar-heading h2 { font-size: 16px; font-weight: 600; }
 .travel-sidebar-heading > p,

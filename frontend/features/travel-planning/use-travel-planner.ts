@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { api, errorMessage } from "../../lib/api";
-import { initialTravelDraft, validateTravelDraft, type TravelDraft, type TravelErrors, type TravelPlan } from "./travel-data";
+import { createTravelPlanSaver, initialTravelDraft, validateTravelDraft, type SavedTravelPlan, type TravelDraft, type TravelErrors, type TravelPlan, type TravelSaveState } from "./travel-data";
 
 export function useTravelPlanner(userId: number | undefined, sessionId: string) {
   const [draft, setDraft] = useState(initialTravelDraft);
@@ -14,7 +14,11 @@ export function useTravelPlanner(userId: number | undefined, sessionId: string) 
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<TravelPlan | null>(null);
-  const [editing, setEditing] = useState(true);
+  const [editing, updateEditing] = useState(true);
+  const [saveState, setSaveState] = useState<TravelSaveState>({ status: "idle", error: "", savedId: null });
+  const [saver] = useState(() => createTravelPlanSaver((payload, signal) => api<SavedTravelPlan>("/travel-planning/saved-plans", {
+    method: "POST", signal, body: JSON.stringify(payload),
+  }), setSaveState));
   const generation = useRef(0);
   const request = useRef<AbortController | null>(null);
 
@@ -35,9 +39,15 @@ export function useTravelPlanner(userId: number | undefined, sessionId: string) 
   useEffect(() => {
     generation.current++;
     request.current?.abort(); request.current = null;
-    setDraft(initialTravelDraft()); setResult(null); setErrors({}); setError(""); setLoading(false); setEditing(true);
-    return () => { generation.current++; request.current?.abort(); request.current = null; };
-  }, [userId, sessionId]);
+    saver.reset();
+    setDraft(initialTravelDraft()); setResult(null); setErrors({}); setError(""); setLoading(false); updateEditing(true);
+    return () => { generation.current++; request.current?.abort(); request.current = null; saver.reset(); };
+  }, [userId, sessionId, saver]);
+
+  function setEditing(value: boolean) {
+    if (value) saver.cancel();
+    updateEditing(value);
+  }
 
   function change(field: keyof TravelDraft, value: string) {
     setDraft(previous => ({ ...previous, [field]: value }));
@@ -50,6 +60,7 @@ export function useTravelPlanner(userId: number | undefined, sessionId: string) 
     const validation = validateTravelDraft(draft, cities);
     setErrors(validation.errors);
     if (!validation.payload) return;
+    saver.cancel();
     const controller = new AbortController();
     const current = ++generation.current;
     request.current = controller;
@@ -59,7 +70,7 @@ export function useTravelPlanner(userId: number | undefined, sessionId: string) 
       const data = await api<TravelPlan>("/travel-planning/plans", {
         method: "POST", signal: controller.signal, body: JSON.stringify(validation.payload),
       });
-      if (generation.current === current && !controller.signal.aborted) { setResult(data); setEditing(false); }
+      if (generation.current === current && !controller.signal.aborted) { saver.setPlan(data); setResult(data); updateEditing(false); }
     } catch (failure) {
       if (generation.current === current) setError(controller.signal.reason === "timeout" ? "方案生成超时，填写内容已保留，请重试。" : errorMessage(failure));
     } finally {
@@ -69,7 +80,8 @@ export function useTravelPlanner(userId: number | undefined, sessionId: string) 
   }
 
   return { draft, change, cities, citiesLoading, citiesError, reloadCities: () => setRevision(value => value + 1),
-    errors, error, loading, result, editing, setEditing, generate };
+    errors, error, loading, result, editing, setEditing, generate, saveState,
+    save: () => { if (userId && !loading && result) return saver.save(); }, declineSave: () => saver.decline() };
 }
 
 export type TravelPlanner = ReturnType<typeof useTravelPlanner>;

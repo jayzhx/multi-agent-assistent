@@ -30,6 +30,8 @@ export type Message = {
   content: string;
   failed?: boolean;
   streaming?: boolean;
+  startedAt?: number;
+  completedAt?: number;
   steps?: FlowStep[];
   result_sets?: TravelResultSet[];
   booking_drafts?: BookingDraft[];
@@ -51,6 +53,7 @@ type WorkspaceValue = {
   refresh: (clearError?: boolean) => Promise<void>;
   newSession: () => Promise<void>;
   activate: (id: string) => Promise<void>;
+  deleteSession: (id: string) => Promise<boolean>;
   send: (message: string, action?: BookingAction) => Promise<boolean>;
   decide: (decision: "approve" | "reject") => Promise<void>;
   updateBookingDates: (toolIndex: number, startDate: string, endDate: string) => Promise<void>;
@@ -117,7 +120,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           setApprovalsEnabled(current.approvals_enabled);
           setMessages((previous) => {
             if (uncertainMessage.current) return previous;
-            const next = buildMessages(current.chat_history ?? []);
+            const next = buildMessages(current.chat_history ?? []).map((message, index) => {
+              const prior = previous[index];
+              // 刷新同一条回复时保留本轮耗时，历史记录没有时间信息则不补造。
+              return message.role === "assistant" && prior?.role === "assistant" && message.content === prior.content && prior.startedAt != null
+                ? { ...message, startedAt: prior.startedAt, completedAt: prior.completedAt }
+                : message;
+            });
             return JSON.stringify(previous) === JSON.stringify(next)
               ? previous
               : next;
@@ -212,6 +221,35 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  async function deleteSession(id: string) {
+    if (locked.current || !user) return false;
+    locked.current = true;
+    setBusy(true);
+    setError("");
+    setResult("");
+    generation.current += 1;
+    try {
+      await api(`/sessions/${encodeURIComponent(id)}`, { method: "DELETE" });
+      setSessions((current) => current.filter((session) => session.session_id !== id));
+      if (id === sessionId) {
+        setSessionId("");
+        setMessages([]);
+        setPending(null);
+        setPendingReady(false);
+        setLogs([]);
+        uncertainMessage.current = false;
+      }
+      return true;
+    } catch (error) {
+      setError(errorMessage(error));
+      return false;
+    } finally {
+      locked.current = false;
+      setBusy(false);
+      await refresh();
+    }
+  }
+
   async function send(message: string, action?: BookingAction) {
     if (locked.current || !message.trim() || !sessionId || (action && (pending || !pendingReady))) return false;
     if (action?.type === "submit") {
@@ -226,7 +264,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     generation.current += 1;
     const version = generation.current;
     const valid = () => mounted.current && generation.current === version;
-    setMessages((current) => [...current, { role: "user", content: message }, { role: "assistant", content: "", streaming: true, steps: [] }]);
+    const startedAt = Date.now();
+    setMessages((current) => [...current, { role: "user", content: message }, { role: "assistant", content: "", streaming: true, steps: [], startedAt }]);
     const updateReply = (update: (reply: Message) => Message) => {
       if (!valid()) return;
       setMessages((current) => current.map((item, index) => index === current.length - 1 ? update(item) : item));
@@ -258,7 +297,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
             booking_drafts: [...(reply.booking_drafts ?? []).filter((draft) => draft.draft_id !== event.draft.draft_id), event.draft],
           }));
         } else if (event.type === "done") {
-          updateReply((reply) => ({ ...reply, content: event.response, streaming: false }));
+          updateReply((reply) => ({ ...reply, content: event.response, streaming: false, completedAt: Date.now() }));
         }
       }, action);
       succeeded = true;
@@ -272,7 +311,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       updateReply((reply) => ({
         ...reply,
         content: reply.content || "本次请求未能确认结果。你的问题已保留，请核对后重试。",
-        streaming: false, failed: true,
+        streaming: false, failed: true, completedAt: Date.now(),
         steps: reply.steps?.map((step) => step.status === "running" ? { ...step, status: "failed" } : step),
       }));
     } finally {
@@ -292,12 +331,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setResult("");
     generation.current += 1;
     try {
-      const data = await api<{ response: string; enabled?: boolean }>(
+      const data = await api<{ response: string; enabled?: boolean; pending_action?: PendingAction | null }>(
         decision === "approve" ? "/approve-action" : "/reject-action",
         { method: "POST" },
       );
       if (typeof data.response !== "string")
         throw new Error("未获得有效处理反馈，请刷新后核对状态。");
+      if ("pending_action" in data) {
+        setPending(data.pending_action ?? null);
+        setPendingReady(true);
+      }
       setResult(data.response);
     } catch (error) {
       setError(errorMessage(error));
@@ -397,6 +440,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         refresh,
         newSession: () => switchSession(),
         activate: switchSession,
+        deleteSession,
         send,
         decide,
         updateBookingDates,

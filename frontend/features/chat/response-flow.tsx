@@ -1,9 +1,21 @@
 "use client";
 
-import { Brain, Check, ChevronDown, Circle, LoaderCircle, ShieldCheck, TriangleAlert } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Brain, Check, ChevronDown, Circle, Clock3, LoaderCircle, ShieldCheck, TriangleAlert } from "lucide-react";
 import type { FlowStep } from "../../lib/types";
 
-export function ResponseFlow({ steps, streaming, failed }: { steps: FlowStep[]; streaming?: boolean; failed?: boolean }) {
+export function ResponseFlow({ steps, streaming, failed, startedAt, completedAt }: {
+  steps: FlowStep[]; streaming?: boolean; failed?: boolean; startedAt?: number; completedAt?: number;
+}) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!streaming || startedAt == null) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [streaming, startedAt]);
+  const elapsed = Math.max(0, Math.floor(((completedAt ?? (streaming ? now : startedAt ?? now)) - (startedAt ?? now)) / 1000));
+  const duration = elapsed < 60 ? `${elapsed}s` : `${Math.floor(elapsed / 60)}min${elapsed % 60}s`;
   // 同名步骤只展示一次，保留首次位置并使用最近一次调用的状态。
   const displaySteps = [...new Map(steps.map((step) => [step.title, step])).values()];
   const active = [...displaySteps].reverse().find((step) => step.status === "running");
@@ -16,6 +28,9 @@ export function ResponseFlow({ steps, streaming, failed }: { steps: FlowStep[]; 
         <span className="flow-label">{streaming ? "正在处理" : "处理流程"}</span>
         <ChevronDown className="flow-chevron" size={15} aria-hidden="true" />
         <span className="flow-summary" role="status">{summary}</span>
+        {startedAt != null && <span className="flow-timing" role="timer" aria-live="off" aria-label={`${streaming ? "已用时间" : "处理耗时"} ${duration}`}>
+          <Clock3 size={13} aria-hidden="true" />{`${streaming ? "已用" : "耗时"} ${duration}`}
+        </span>}
         {streaming && <LoaderCircle className="flow-spinner" size={15} aria-hidden="true" />}
       </summary>
       <div className="flow-body">

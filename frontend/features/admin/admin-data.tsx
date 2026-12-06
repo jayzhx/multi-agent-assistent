@@ -5,6 +5,7 @@ import { api, errorMessage } from "../../lib/api";
 import { adminCellLabel, dateTime, money, orderTypeLabels } from "../../lib/format";
 import { useAdminCanLeave, useAdminDraft } from "./admin-shell";
 import { StatusBadge } from "../../components/ui";
+import { Select } from "../../components/select";
 import { ArrowUpRight, BookOpen, Bot, ChevronLeft, ChevronRight, FileText, Inbox, LayoutGrid, List, Plug, RefreshCw, Search } from "lucide-react";
 import { adminStatus } from "./admin-presentation";
 
@@ -115,7 +116,7 @@ export function Field({ spec, defaultValue }: { spec: FieldSpec; defaultValue?: 
   return <div className="field admin-field">
     <label htmlFor={id}>{spec.label}{spec.required && " *"}</label>
     {spec.type === "checkbox" ? <input {...common} type="checkbox" defaultChecked={Boolean(defaultValue)} />
-      : spec.type === "select" ? <select {...common} defaultValue={value}>{spec.options?.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+      : spec.type === "select" ? <Select {...common} defaultValue={value}>{spec.options?.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select>
       : spec.type === "textarea" || spec.type === "json" ? <textarea {...common} rows={spec.type === "json" ? 6 : 4} defaultValue={value} />
       : <input {...common} type={spec.type === "ids" ? "text" : spec.type ?? "text"} defaultValue={value} autoComplete={spec.type === "password" ? "new-password" : undefined} />}
     {spec.help && <small id={id + "-help"} className="muted">{spec.help}</small>}

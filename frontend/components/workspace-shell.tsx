@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   CheckCheck,
+  CalendarDays,
   ChevronRight,
   House,
   Menu,
@@ -27,6 +28,7 @@ import { AccountIdentity } from "./account-identity";
 const links = [
   { href: "/", label: "首页", icon: House, tone: "blue" },
   { href: "/travel", label: "出行服务", icon: MessageSquare, tone: "purple" },
+  { href: "/itineraries", label: "我的行程", icon: CalendarDays, tone: "teal" },
   { href: "/route-planning", label: "路途规划", icon: Route, tone: "blue" },
   { href: "/actions", label: "审批操作", icon: CheckCheck, tone: "teal" },
   { href: "/orders", label: "我的订单", icon: Ticket, tone: "cyan" },

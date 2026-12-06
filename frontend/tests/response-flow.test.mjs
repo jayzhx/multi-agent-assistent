@@ -80,3 +80,16 @@ test("不同步骤保持首次出现的顺序，原始调用记录不被修改",
   assert.ok(html.indexOf("<span>查询酒店</span>") < html.indexOf("<span>检索知识库</span>"));
   assert.deepEqual(steps, original);
 });
+
+test("处理完成后保留实际耗时，秒数达到一分钟时换算为分钟和秒", () => {
+  for (const [duration, expected] of [[0, "0s"], [1000, "1s"], [59000, "59s"], [60000, "1min0s"], [62000, "1min2s"]]) {
+    const html = renderFlow([], { startedAt: 100000, completedAt: 100000 + duration });
+    assert.ok(html.includes(`耗时 ${expected}`), `未显示预期耗时 ${expected}`);
+  }
+});
+
+test("回复中断时仍显示已用时间，历史回复没有时间信息时不编造耗时", () => {
+  const failed = renderFlow([], { failed: true, startedAt: 100000, completedAt: 105000 });
+  assert.match(failed, /耗时 5s/);
+  assert.doesNotMatch(renderFlow([]), /耗时/);
+});

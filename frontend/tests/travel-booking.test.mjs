@@ -97,3 +97,33 @@ test("旧高铁草稿缺少联系方式时不能直接提交审批", () => {
   const html = renderToStaticMarkup(createElement(components.BookingDraftForm, { draft, now: 0, approvalsEnabled: true }));
   assert.match(html, /<button[^>]*disabled=""[^>]*>确认总额并提交审批<\/button>/);
 });
+
+test("酒店入住人逐条填写姓名，保留已有名单并提供增删入口", () => {
+  const draft = {
+    draft_id: "hotel-draft", revision: 1, title: "标准大床房", product_type: "hotel", source: "rolling",
+    details: { guest_names: ["张三", "李四"], room_count: 2, adult_count: 2, child_count: 0 },
+    expires_at: "2040-12-07T00:00:00Z", missing_fields: [], total_amount: "526.00", ready: true,
+  };
+  const html = renderToStaticMarkup(createElement(components.BookingDraftForm, { draft, now: 0 }));
+  assert.doesNotMatch(html, /<textarea/);
+  assert.equal((html.match(/name="guest_names"/g) ?? []).length, 2);
+  assert.match(html, /aria-label="第 2 位入住人姓名"/);
+  assert.match(html, /value="李四"/);
+  assert.match(html, /添加入住人/);
+  assert.match(html, /移除第 2 位入住人/);
+  assert.doesNotMatch(html, /type="tel"/);
+  assert.match(html, /aria-label="增加房间数"/);
+  assert.match(html, /aria-label="减少每间成人数"/);
+});
+
+test("机票草稿提供独立乘机人输入框，缺少姓名时不能提交", () => {
+  const draft = {
+    draft_id: "flight-draft", revision: 1, title: "CZ1234", product_type: "flight",
+    details: {}, expires_at: "2040-12-07T00:00:00Z", missing_fields: [], total_amount: "800.00", ready: true,
+  };
+  const html = renderToStaticMarkup(createElement(components.BookingDraftForm, { draft, now: 0, approvalsEnabled: true }));
+  assert.doesNotMatch(html, /<textarea/);
+  assert.match(html, /aria-label="第 1 位乘机人姓名"/);
+  assert.match(html, /添加乘机人/);
+  assert.match(html, /<button[^>]*disabled=""[^>]*>确认总额并提交审批<\/button>/);
+});

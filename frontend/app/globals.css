@@ -271,11 +271,6 @@ details[open] > summary:after {
   gap: 24px;
   margin-bottom: 28px;
 }
-.actions-page-header {
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: 28px;
-}
 .page-title {
   margin: 4px 0 8px;
   font-size: 26px;
@@ -911,15 +906,8 @@ details[open] > summary:after {
 .composer-bottom {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 10px;
-}
-.composer-bottom > span {
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
-  color: var(--muted);
-  font-size: 10px;
 }
 .send-button {
   min-height: 36px;
@@ -984,6 +972,27 @@ details[open] > summary:after {
   flex-direction: column;
   gap: 6px;
 }
+.session-row {
+  position: relative;
+}
+.session-delete {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 6px;
+  color: var(--muted);
+  background: transparent;
+}
+.session-delete:hover:not(:disabled),
+.session-delete:focus-visible {
+  color: var(--danger);
+  background: var(--surface);
+}
 .session-item {
   width: 100%;
   display: flex;
@@ -1012,6 +1021,7 @@ details[open] > summary:after {
 }
 .session-item small {
   display: block;
+  padding-right: 28px;
   font-size: 10px;
   margin-top: 5px;
   color: var(--muted);
@@ -1429,6 +1439,10 @@ details[open] > summary:after {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
+.approval-detail-grid .approval-field-date { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.approval-detail-grid .approval-field-date dt { margin: 0; }
+.approval-detail-grid .approval-field-date dd { flex: 1; min-width: 140px; }
+.approval-field-date input { width: 100%; }
 .approval-date-actions {
   display: flex;
   align-items: center;
@@ -1441,17 +1455,6 @@ details[open] > summary:after {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   margin-bottom: 24px;
-}
-.record-panel {
-  margin-top: 24px;
-  padding: 24px 28px;
-}
-.record-panel > p {
-  margin: 7px 0 20px;
-  font-size: 13px;
-}
-.record-panel .execution-log > summary {
-  font-size: 13px;
 }
 .toolbar {
   display: flex;
@@ -1476,13 +1479,6 @@ details[open] > summary:after {
 .compact-field select {
   min-height: 38px;
   font-size: 12px;
-}
-.list-hint {
-  display: inline-flex;
-  gap: 7px;
-  align-items: center;
-  font-size: 11px;
-  padding-bottom: 9px;
 }
 .order-list-head,
 .order-item {
@@ -2321,9 +2317,6 @@ details[open] > summary:after {
     font-size: 16px;
     min-height: 65px;
   }
-  .composer-bottom > span {
-    font-size: 9px;
-  }
   .composer-help {
     font-size: 9px;
   }
@@ -2372,9 +2365,6 @@ details[open] > summary:after {
   .pending-card .heading-with-icon h2 {
     font-size: 16px;
   }
-  .record-panel {
-    padding: 20px;
-  }
   .detail-grid {
     gap: 18px;
   }
@@ -2395,10 +2385,6 @@ details[open] > summary:after {
   .compact-field select {
     min-height: 44px;
     font-size: 16px;
-  }
-  .list-hint {
-    padding: 0;
-    font-size: 10px;
   }
   .order-item {
     padding: 20px 16px;
@@ -2645,7 +2631,6 @@ details[open] > summary:after {
   .chat-welcome h2 { font-size: 26px; }
   .chat-composer-area .suggestion-grid { gap: 8px; }
   .chat-composer-area .suggestion-card { min-height: 40px; }
-  .composer-bottom > span { font-size: 11px; max-width: calc(100% - 52px); }
   .composer-help { font-size: 11px; }
 }
 

@@ -19,6 +19,76 @@ export type TravelPlan = {
   budget: Record<"intercity" | "local_transport" | "lodging" | "dining" | "tickets" | "reserve" | "total" | "per_person" | "over_budget", number>;
   tips: string[]; sources: string[];
 };
+export type SavedTravelPlan = { id: number; created_time: string; plan: TravelPlan };
+export type SavedTravelPlanSummary = {
+  id: number; title: string; origin: string; destination: string; days: number;
+  traveler_count: number; total: number; created_time: string;
+};
+export type SavedTravelPlanList = {
+  plans: SavedTravelPlanSummary[];
+  pagination: { page: number; page_size: number; total: number };
+};
+export type TravelSaveState = {
+  status: "idle" | "pending" | "declined" | "saving" | "error" | "saved";
+  error: string; savedId: number | null;
+};
+
+export function createTravelSaveKey(random: Pick<Crypto, "getRandomValues"> & Partial<Pick<Crypto, "randomUUID">> = globalThis.crypto): string {
+  if (typeof random.randomUUID === "function") return random.randomUUID();
+  const bytes = random.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+export function createTravelPlanSaver(
+  send: (payload: { save_key: string; plan: TravelPlan }, signal: AbortSignal) => Promise<SavedTravelPlan>,
+  onChange: (state: TravelSaveState) => void,
+  createKey: () => string = createTravelSaveKey,
+) {
+  let state: TravelSaveState = { status: "idle", error: "", savedId: null };
+  let snapshot: { save_key: string; plan: TravelPlan } | null = null;
+  let revision = 0;
+  let request: AbortController | null = null;
+  function update(status: TravelSaveState["status"], error = "", savedId: number | null = null) {
+    state = { status, error, savedId };
+    onChange(state);
+  }
+  function cancel() {
+    revision++;
+    request?.abort(); request = null;
+    if (state.status === "saving") update("pending");
+  }
+  return {
+    getState: () => state,
+    setPlan(plan: TravelPlan) {
+      cancel();
+      // 独立持有接口快照，避免后续生成或外部修改影响保存重试。
+      snapshot = { save_key: createKey(), plan: JSON.parse(JSON.stringify(plan)) as TravelPlan };
+      update("pending");
+    },
+    reset() { cancel(); snapshot = null; update("idle"); },
+    cancel,
+    decline() { if (snapshot && state.status !== "saving" && state.status !== "saved") update("declined"); },
+    async save() {
+      if (!snapshot || state.status === "saving" || state.status === "saved") return;
+      const current = ++revision;
+      const controller = new AbortController();
+      request = controller;
+      update("saving");
+      try {
+        const saved = await send(snapshot, controller.signal);
+        if (current === revision && !controller.signal.aborted) update("saved", "", saved.id);
+      } catch (failure) {
+        if (current === revision && !controller.signal.aborted)
+          update("error", failure instanceof Error ? failure.message : "保存未完成，请重试。");
+      } finally {
+        if (current === revision) request = null;
+      }
+    },
+  };
+}
 
 export function initialTravelDraft(): TravelDraft {
   return { origin: "", destination: "", days: "3", traveler_count: "2", budget: "" };

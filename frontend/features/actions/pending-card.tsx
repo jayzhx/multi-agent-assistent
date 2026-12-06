@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { Input } from "@base-ui/react/input";
 import { Check, ShieldCheck, X } from "lucide-react";
 import { useWorkspace } from "../chat/workspace-provider";
 import { Dialog, Notice, Spinner } from "../../components/ui";
@@ -81,17 +82,18 @@ export function PendingCard() {
                       .sort((first, second) => Number(second.label === "所选产品") - Number(first.label === "所选产品"))
                       .map((field, fieldIndex) => (
                         <div key={`${field.label}-${fieldIndex}`} className={field.label === "所选产品" ? "approval-field-product"
-                          : field.label === "总额" || field.label === "预计金额" ? "approval-field-total" : undefined}>
+                          : field.label === "总额" || field.label === "预计金额" ? "approval-field-total"
+                          : editable && ["入住", "取车", "退房", "还车"].includes(field.label) ? "approval-field-date" : undefined}>
                           <dt>{labelFor(field.label)}</dt>
                           {editable && (field.label === "入住" || field.label === "取车") ? (
                             <dd>
                               <label className="sr-only" htmlFor={`approval-start-${index}-${fieldIndex}`}>{editable.meta.start_label}</label>
-                              <input id={`approval-start-${index}-${fieldIndex}`} type="date" value={editable.edit.start} disabled={busy} onChange={(event) => setDateEdits((current) => ({ ...current, [index]: { ...editable.edit, start: event.target.value } }))} />
+                              <Input id={`approval-start-${index}-${fieldIndex}`} type="date" value={editable.edit.start} disabled={busy} onChange={(event) => setDateEdits((current) => ({ ...current, [index]: { ...editable.edit, start: event.target.value } }))} />
                             </dd>
                           ) : editable && (field.label === "退房" || field.label === "还车") ? (
                             <dd>
                               <label className="sr-only" htmlFor={`approval-end-${index}-${fieldIndex}`}>{editable.meta.end_label}</label>
-                              <input id={`approval-end-${index}-${fieldIndex}`} type="date" min={editable.edit.start || undefined} value={editable.edit.end} disabled={busy} onChange={(event) => setDateEdits((current) => ({ ...current, [index]: { ...editable.edit, end: event.target.value } }))} />
+                              <Input id={`approval-end-${index}-${fieldIndex}`} type="date" min={editable.edit.start || undefined} value={editable.edit.end} disabled={busy} onChange={(event) => setDateEdits((current) => ({ ...current, [index]: { ...editable.edit, end: event.target.value } }))} />
                             </dd>
                           ) : (
                             <dd>{valueFor(field.label, field.value)}</dd>

@@ -178,7 +178,8 @@
 }
 
 .admin-list-toolbar input,
-.admin-list-toolbar select {
+.admin-list-toolbar select,
+.admin-list-toolbar .ui-select-trigger {
   height: 36px;
   min-height: 36px;
   padding: 6px 10px;
@@ -623,7 +624,7 @@
   .admin-resource-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .admin-resource-card { padding: 18px; }
   .admin-list-toolbar .admin-field:has(input[name="q"]) { flex-basis: 100%; }
-  .admin-list-toolbar input, .admin-list-toolbar select { height: 42px; min-height: 42px; font-size: 16px; }
+  .admin-list-toolbar input, .admin-list-toolbar select, .admin-list-toolbar .ui-select-trigger { height: 42px; min-height: 42px; font-size: 16px; }
   .admin-main .button, .admin-filter-actions .button { min-height: 40px; }
   .admin-filter-actions { flex: 1 0 100%; }
   .admin-view-switch { margin-left: auto; }

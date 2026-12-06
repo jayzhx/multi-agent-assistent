@@ -153,7 +153,6 @@ export function KnowledgePage() {
   }
   return <div className="admin-page-stack">
     <Panel title="知识库列表" actions={<button className="button primary" type="button" onClick={() => { setSelected(null); setCreating(true); }}>新建知识库</button>}>
-      <p className="muted">已启用且索引成功的城市资料默认供所有智能体共享，按用户咨询的城市检索，无需绑定智能体。</p>
       <ListPanel resource="knowledge" refreshKey={version} path="/admin/knowledge" title="知识库列表" filters={[keywordFilter,
       { name: "status", label: "状态", type: "select", options: [["", "全部状态"], ...activeOptions] }]}
       columns={[["name", "名称"], ["id", "ID"], ["description", "描述"], ["document_count", "文档数"], ["status", "状态"], ["updated_time", "更新时间"]]}

@@ -1,31 +1,35 @@
 "use client";
+import { useEffect, useRef } from "react";
 import Link from "next/link";
-import { ArrowLeft, RefreshCw, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { useWorkspace } from "../chat/workspace-provider";
-import { ExecutionLog } from "../chat/execution-log";
 import { EmptyState, Notice, Spinner } from "../../components/ui";
 import { PendingCard } from "./pending-card";
 export function ActionsPage() {
   const workspace = useWorkspace();
+  const feedbackRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (workspace.result || workspace.error)
+      feedbackRef.current?.scrollIntoView({ block: "nearest" });
+  }, [workspace.result, workspace.error]);
+  const feedback = workspace.result
+    .replace(/\*\*/g, "")
+    .replace(/(?:[，,][ \t]*)?尚未出票/g, "")
+    .replace(/(?:说明\s*[：:]\s*)?这是本地模拟订单记录[，,]\s*不代表真实锁票[^。！？\n]*[。！？]?/g, "")
+    .trim();
   return (
     <div className="content-page">
-      <header className="actions-page-header">
-        <button
-            className="button secondary"
-            disabled={workspace.busy || workspace.loading}
-            onClick={() => void workspace.refresh(true)}
-          >
-            <RefreshCw size={17} aria-hidden="true" />
-            刷新状态
-        </button>
-      </header>
-      {workspace.error && <Notice>{workspace.error}</Notice>}
-      {workspace.result && (
-        <Notice kind="info">
-          <strong>操作处理反馈</strong>
-          <p>{workspace.result}</p>
-          <Link href="/orders">查看订单实际状态</Link>
-        </Notice>
+      {(workspace.error || workspace.result) && (
+        <div ref={feedbackRef}>
+          {workspace.error && <Notice>{workspace.error}</Notice>}
+          {workspace.result && (
+            <Notice kind="info">
+              <strong>操作处理反馈</strong>
+              <p>{feedback}</p>
+              <Link href="/orders">查看我的订单</Link>
+            </Notice>
+          )}
+        </div>
       )}
       {workspace.loading ? (
         <section className="panel loading-panel">
@@ -52,10 +56,6 @@ export function ActionsPage() {
           />
         </section>
       )}
-      <section className="panel record-panel">
-        <h2>当前会话执行记录</h2>
-        <ExecutionLog />
-      </section>
     </div>
   );
 }

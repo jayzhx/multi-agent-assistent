@@ -1,7 +1,9 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
-import { Plus, X } from "lucide-react";
+import { useId, useRef, useState, type FormEvent } from "react";
+import { Input } from "@base-ui/react/input";
+import { NumberField } from "@base-ui/react/number-field";
+import { Minus, Plus, X } from "lucide-react";
 import { parseNames, sourceHref, validPassengerPhone } from "../../lib/booking";
 import { dateTime, money, orderTypeLabels } from "../../lib/format";
 import type { BookingAction, BookingDetails, BookingDraft, TravelCandidate, TravelResultSet } from "../../lib/types";
@@ -109,8 +111,11 @@ export function BookingDraftForm({ draft, blocked, approvalsEnabled, now, onActi
   const hotel = draft.product_type === "hotel";
   const rolling = draft.source === "rolling";
   const train = draft.product_type === "train";
+  const formId = useId();
+  const namesField = hotel ? "guest_names" : "passengers";
+  const personLabel = hotel ? "入住人" : train ? "乘车人" : "乘机人";
   const [passengers, setPassengers] = useState(() => {
-    const names = Array.isArray(draft.details.passengers) && draft.details.passengers.length ? draft.details.passengers : [""];
+    const names = Array.isArray(draft.details[namesField]) && draft.details[namesField].length ? draft.details[namesField] : [""];
     const phones = Array.isArray(draft.details.passenger_phones) ? draft.details.passenger_phones : [];
     return names.map((name, index) => ({ id: index, name: detailText(name), phone: detailText(phones[index]), focus: false }));
   });
@@ -118,18 +123,16 @@ export function BookingDraftForm({ draft, blocked, approvalsEnabled, now, onActi
   const expired = Date.parse(draft.expires_at) <= now;
   const total = amountText(draft.total_amount);
   const disabled = blocked || !!running || expired || draft.submitted;
-  const contactsReady = !train || passengers.every(person => person.name.trim() && validPassengerPhone(person.phone));
+  const contactsReady = passengers.every(person => person.name.trim() && (!train || validPassengerPhone(person.phone)));
   const canSubmit = approvalsEnabled && draft.ready && !!total && !dirty && contactsReady && !disabled;
-  const namesField = hotel ? "guest_names" : "passengers";
-  const names = draft.details[namesField];
   const revision = { draft_id: draft.draft_id, revision: draft.revision };
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (disabled) return;
     const form = new FormData(event.currentTarget);
-    const people = train ? passengers.map(person => person.name.trim()) : parseNames(form.get(namesField));
-    if (!people.length || people.length > 99 || people.some(name => name.length > 100)) {
+    const people = passengers.map(person => person.name.trim());
+    if (!people.length || people.length > 99 || people.some(name => !name || name.length > 100)) {
       setError("请填写有效姓名，最多 99 位，每个姓名不超过 100 个字符。");
       return;
     }
@@ -194,45 +197,55 @@ export function BookingDraftForm({ draft, blocked, approvalsEnabled, now, onActi
     {draft.submitted ? <p role="status">草稿已提交审批。</p> : expired ? <p className="muted">报价已过期，请重新查询后选择。</p> : <>
       <form className="travel-booking-form" onSubmit={save} onChange={() => { setDirty(true); setError(""); }} aria-busy={running === "update_draft"}>
         <fieldset className="travel-booking-fields" disabled={disabled}>
-          {hotel && <>
-            <label className="field">入住日期<input name="checkin_date" type="date" required defaultValue={detailText(draft.details.checkin_date)} /></label>
-            <label className="field">退房日期<input name="checkout_date" type="date" required defaultValue={detailText(draft.details.checkout_date)} /></label>
-            {countFields.map(({ name, label, min }) => <label className="field" key={name}>
-              {rolling && name !== "room_count" ? "每间" : ""}{label}<input name={name} type="number" min={min} max={99} step={1} required defaultValue={detailText(draft.details[name]) || min} />
-            </label>)}
-            {rolling && <label className="field">每间儿童年龄
-              <input name="child_ages" placeholder="例如：3、5；无儿童留空"
-                defaultValue={Array.isArray(draft.details.child_ages) ? draft.details.child_ages.join("、") : ""} />
-            </label>}
-          </>}
-          {train ? <div className="travel-passengers" role="group" aria-label="乘车人信息">
-            <div className="travel-passenger-heading"><strong>乘车人信息</strong><small>姓名和联系方式均为必填</small></div>
-            {passengers.map((person, index) => <div className="travel-passenger-row" key={person.id}>
+          {hotel && <div className="travel-stay" role="group" aria-label="入住信息">
+            <div className="travel-passenger-heading"><strong>入住信息</strong><small>{rolling ? "入住人数按每间房填写" : "请核对日期与入住人数"}</small></div>
+            <div className="travel-stay-fields">
+              <label className="travel-booking-field"><span>入住日期：</span><Input name="checkin_date" type="date" required defaultValue={detailText(draft.details.checkin_date)} /></label>
+              <label className="travel-booking-field"><span>退房日期：</span><Input name="checkout_date" type="date" required defaultValue={detailText(draft.details.checkout_date)} /></label>
+              {countFields.map(({ name, label, min }) => {
+                const title = `${rolling && name !== "room_count" ? "每间" : ""}${label}`;
+                return <div className="travel-booking-field" key={name}>
+                  <label htmlFor={`${formId}-${name}`}>{title}：</label>
+                  <NumberField.Root id={`${formId}-${name}`} name={name} min={min} max={99} step={1} smallStep={1} required disabled={disabled}
+                    defaultValue={Number(draft.details[name] ?? min)} onValueChange={() => { setDirty(true); setError(""); }}>
+                    <NumberField.Group className="travel-number-field">
+                      <NumberField.Decrement aria-label={`减少${title}`}><Minus size={14} aria-hidden="true" /></NumberField.Decrement>
+                      <NumberField.Input />
+                      <NumberField.Increment aria-label={`增加${title}`}><Plus size={14} aria-hidden="true" /></NumberField.Increment>
+                    </NumberField.Group>
+                  </NumberField.Root>
+                </div>;
+              })}
+              {rolling && <label className="travel-booking-field"><span>每间儿童年龄：</span>
+                <Input name="child_ages" placeholder="例如：3、5；无儿童留空"
+                  defaultValue={Array.isArray(draft.details.child_ages) ? draft.details.child_ages.join("、") : ""} />
+              </label>}
+            </div>
+          </div>}
+          <div className="travel-passengers" role="group" aria-label={`${personLabel}信息`}>
+            <div className="travel-passenger-heading"><strong>{personLabel}信息</strong><small>{train ? "姓名和联系方式均为必填" : "请填写与有效证件一致的姓名"}</small></div>
+            {passengers.map((person, index) => <div className={`travel-passenger-row${train ? "" : " names-only"}`} key={person.id}>
               <label className="travel-passenger-field">
                 <span><span className="required-mark" aria-hidden="true">*</span> 姓名：</span>
-                <input name="passengers" aria-label={`第 ${index + 1} 位乘车人姓名`} placeholder="请输入姓名" required maxLength={100}
+                <Input name={namesField} aria-label={`第 ${index + 1} 位${personLabel}姓名`} placeholder="请输入姓名" required maxLength={100}
                   autoComplete="name" autoFocus={person.focus} value={person.name}
                   onChange={event => setPassengers(current => current.map(item => item.id === person.id ? { ...item, name: event.target.value } : item))} />
               </label>
-              <label className="travel-passenger-field">
+              {train && <label className="travel-passenger-field">
                 <span><span className="required-mark" aria-hidden="true">*</span> 联系方式：</span>
-                <input name="passenger_phones" type="tel" aria-label={`第 ${index + 1} 位乘车人联系方式`} placeholder="请输入联系电话" required maxLength={26}
+                <Input name="passenger_phones" type="tel" aria-label={`第 ${index + 1} 位乘车人联系方式`} placeholder="请输入联系电话" required maxLength={26}
                   autoComplete="tel" pattern="[+]?[0-9][0-9 \(\)\-]{5,23}[0-9]" title="请输入 7～15 位数字的联系电话，可包含国际区号、空格或短横线。"
                   value={person.phone} onChange={event => setPassengers(current => current.map(item => item.id === person.id ? { ...item, phone: event.target.value } : item))} />
-              </label>
-              {passengers.length > 1 ? <button className="travel-passenger-remove" type="button" aria-label={`移除第 ${index + 1} 位乘车人`} onClick={() => {
+              </label>}
+              {passengers.length > 1 ? <button className="travel-passenger-remove" type="button" aria-label={`移除第 ${index + 1} 位${personLabel}`} onClick={() => {
                 setPassengers(current => current.filter(item => item.id !== person.id)); setDirty(true); setError("");
               }}><X size={16} aria-hidden="true" /></button> : <span aria-hidden="true" />}
             </div>)}
             <button className="travel-passenger-add" type="button" disabled={passengers.length >= 99} onClick={() => {
               const id = nextPassengerId.current++;
               setPassengers(current => [...current, { id, name: "", phone: "", focus: true }]); setDirty(true); setError("");
-            }}><Plus size={17} aria-hidden="true" />添加乘车人</button>
-          </div> : <label className="field travel-booking-names">
-            {hotel ? "入住人姓名" : "乘机人姓名"}
-            <textarea name={namesField} rows={2} required defaultValue={Array.isArray(names) ? names.join("\n") : ""} />
-            <small>每行一位，也可用顿号分隔。</small>
-          </label>}
+            }}><Plus size={17} aria-hidden="true" />添加{personLabel}</button>
+          </div>
         </fieldset>
         {error && <p className="notice error" role="alert">{error}</p>}
         <div className="travel-booking-actions">
