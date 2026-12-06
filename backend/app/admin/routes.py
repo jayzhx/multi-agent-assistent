@@ -298,7 +298,7 @@ async def import_products(request: Request, filename: str = Query(min_length=1, 
 
 @router.post("/knowledge/{knowledge_id}/documents")
 async def upload(knowledge_id: str, request: Request, filename: str = Query(min_length=1, max_length=255),
-                 city: str = Query(default="", max_length=100), actor=Depends(require_admin)):
+                 city: str = Query(min_length=1, max_length=100), actor=Depends(require_admin)):
     source = bytearray()
     async for chunk in request.stream():
         source.extend(chunk)
@@ -314,7 +314,7 @@ def rebuild_knowledge(knowledge_id: str, actor=Depends(require_admin)):
 
 
 @router.post("/documents/{document_id}/retry")
-def retry_document(document_id: str, city: str | None = Query(default=None, max_length=100), actor=Depends(require_admin)):
+def retry_document(document_id: str, city: str | None = Query(default=None, min_length=1, max_length=100), actor=Depends(require_admin)):
     return {"item": knowledge.index_document(document_id, actor["id"], city)}
 
 

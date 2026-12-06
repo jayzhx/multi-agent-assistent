@@ -3,6 +3,8 @@
 import hashlib
 import io
 import json
+import logging
+import uuid
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -18,9 +20,11 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from backend.app.admin.storage import audit
 from backend.app.db.database import get_connection
+from backend.app.rag.product_index import get_product_index
 
 
 MAX_UPLOAD = 20 * 1024 * 1024
+logger = logging.getLogger(__name__)
 MAX_ROWS = 5000
 COMMON_FIELDS = "product_code product_type name price active attributes".split()
 DETAIL_FIELDS = {
@@ -281,9 +285,24 @@ def check_conflicts(conn, records):
     return existing
 
 
+def sync_import_vectors(product_ids):
+    # 与导入共用事务锁，并重读已提交的现行产品，避免并发导入把旧内容覆盖回向量库。
+    with get_connection(rows_as_dict=True) as conn:
+        conn.execute("SELECT pg_advisory_xact_lock(hashtext('admin-products-import'))")
+        rows = []
+        for table, fields in DETAIL_FIELDS.items():
+            rows.extend(conn.execute(
+                f"SELECT p.id,p.product_code,p.product_type,p.name,p.price,p.active,p.attributes,"
+                + ",".join(f"d.{field}" for field in fields)
+                + f" FROM products p JOIN {table} d ON d.product_id=p.id WHERE p.id=ANY(%s)", (product_ids,)).fetchall())
+        return get_product_index().sync_products(rows)
+
+
 def import_products(filename, source, actor_id, dry_run=True):
     records, ignored = parse_workbook(filename, source)
     current = None
+    batch_id = uuid.uuid4().hex
+    vector_sync = None
     try:
         with get_connection(rows_as_dict=True) as conn:
             if not dry_run:
@@ -315,12 +334,28 @@ def import_products(filename, source, actor_id, dry_run=True):
             if not dry_run:
                 digest = hashlib.sha256(source).hexdigest()
                 audit(conn, actor_id, "import_products", "products", digest,
+                      details={"product_import_id": batch_id},
                       after={"filename": Path(filename.replace("\\", "/")).name, "sha256": digest, "summary": summary,
+                             "vector_sync": {"status": "pending"},
                              "product_codes": [row["data"]["product_code"] for row in records]})
     except IntegrityError:
         # 数据库约束是并发写入的最终保护，必须在事务回滚后返回错误。
         reject_rows([row_error(current["sheet"] if current else "", current["row"] if current else 1,
                                "__row__", "数据库约束冲突，请重新预校验后再提交。")], 409)
+    # PostgreSQL 已提交后再调用外部向量服务；失败时保留入库结果，重导同一文件即可幂等重试。
+    if not dry_run:
+        try:
+            vector_sync = {"status": "completed", **sync_import_vectors([item["product_id"] for item in items])}
+        except Exception as error:
+            logger.warning("产品已入库，但向量同步失败（%s）", type(error).__name__)
+            vector_sync = {"status": "failed", "message": "产品已入库，但向量同步失败，请稍后重新导入同一文件重试。"}
+        with get_connection() as conn:
+            conn.execute("""UPDATE operation_log SET details=jsonb_set(details,'{after_data,vector_sync}',%s::jsonb)
+                WHERE action='import_products' AND details->>'product_import_id'=%s""",
+                (json.dumps(vector_sync, ensure_ascii=False), batch_id))
     inactive = sum(not row["data"]["active"] for row in records)
+    warnings = [f"{inactive} 条产品为停用状态，导入后不会作为在售产品提供。"] if inactive else []
+    if vector_sync and vector_sync["status"] == "failed":
+        warnings.append(vector_sync["message"])
     return {"valid": True, "dry_run": dry_run, "summary": summary, "items": items, "ignored_sheets": ignored,
-            "warnings": [f"{inactive} 条产品为停用状态，导入后不会作为在售产品提供。"] if inactive else []}
+            "warnings": warnings, "vector_sync": vector_sync}

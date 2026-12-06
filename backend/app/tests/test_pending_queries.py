@@ -43,7 +43,8 @@ class PendingQueriesTests(unittest.IsolatedAsyncioTestCase):
             if results:
                 return {"messages": AIMessage(content=results[-1].content)}
             return {"messages": AIMessage(content="", tool_calls=[{
-                "id": "original-booking", "name": "book_hotel", "args": {"hotel_id": self.hotel_id}}])}
+                "id": "original-booking", "name": "book_hotel", "args": {
+                    "hotel_id": self.hotel_id, "checkin_date": "2027-01-10", "checkout_date": "2027-01-12"}}])}
 
         builder = StateGraph(State)
         builder.add_node("book_hotel", booking)

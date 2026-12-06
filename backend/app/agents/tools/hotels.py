@@ -83,9 +83,21 @@ def search_hotels(
 
 
 @tool
-async def book_hotel(hotel_id: int, *, config: RunnableConfig) -> str:
-    """根据酒店产品 ID 创建当前用户的正式订单。"""
-    return create_hotel_order(hotel_id, get_passenger_id(config), idempotency_key=config.get("configurable", {}).get("order_request_id"))
+async def book_hotel(
+    hotel_id: int,
+    checkin_date: date,
+    checkout_date: date,
+    *,
+    config: RunnableConfig,
+) -> str:
+    """按用户指定的入住、退房日期（YYYY-MM-DD）创建酒店订单；退房日期为入住日期加住宿晚数，缺少日期时先询问用户。"""
+    return create_hotel_order(
+        hotel_id,
+        get_passenger_id(config),
+        checkin_date,
+        checkout_date,
+        idempotency_key=config.get("configurable", {}).get("order_request_id"),
+    )
 
 
 @tool

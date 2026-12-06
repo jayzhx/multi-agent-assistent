@@ -36,3 +36,11 @@ class OrderUpdatePayload(BaseModel):
     end_date: date | None = None
     new_flight_id: int | None = None
     participant_count: int = 1
+
+
+class ApprovalBookingDatesPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    start_date: date
+    end_date: date
+    tool_index: int = Field(default=0, ge=0)
+    request_id: str | None = None

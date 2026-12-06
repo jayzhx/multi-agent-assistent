@@ -1,6 +1,8 @@
 import io
 import json
 import unittest
+import warnings
+from types import SimpleNamespace
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -14,6 +16,7 @@ from openpyxl import Workbook, load_workbook
 from backend.app.admin.routes import router
 from backend.app.core.auth_manager import create_auth_token, create_user
 from backend.app.db.database import get_connection
+from backend.app.tests.test_product_vectors import create_test_product_index
 
 
 HEADERS = {
@@ -51,6 +54,11 @@ def workbook_bytes(change=None):
 class ProductImportTests(unittest.TestCase):
     def setUp(self):
         import uuid
+        self.enterContext(warnings.catch_warnings())
+        warnings.filterwarnings("ignore", message="Payload indexes have no effect in the local Qdrant.*")
+        self.vector_index = create_test_product_index()
+        self.addCleanup(self.vector_index.client.close)
+        self.enterContext(patch("backend.app.admin.products.get_product_index", return_value=self.vector_index, create=True))
         self.user = create_user("product-import-" + uuid.uuid4().hex[:12], "test-password")
         with get_connection() as conn:
             conn.execute("UPDATE users SET roles=1,status=1 WHERE id=%s", (self.user["id"],))
@@ -76,7 +84,8 @@ class ProductImportTests(unittest.TestCase):
             return conn.execute("SELECT count(*) FROM products WHERE product_code=ANY(%s)", (list(self.codes),)).fetchone()[0]
 
     def test_default_is_validation_without_database_writes(self):
-        response = self.submit()
+        with patch.object(self.vector_index, "sync_products", side_effect=AssertionError("预校验不能写入向量库")):
+            response = self.submit()
         self.assertEqual(response.status_code, 200, response.text)
         result = response.json()
         self.assertTrue(result["valid"])
@@ -84,6 +93,80 @@ class ProductImportTests(unittest.TestCase):
         self.assertEqual(result["summary"], {"total": 3, "created": 3, "updated": 0, "by_type": {"flight": 1, "hotel": 1, "car": 1}})
         self.assertEqual(self.count_products(), 0)
         self.assertEqual(set(result["ignored_sheets"]), {"待补充资料", "导入说明"})
+        self.assertIsNone(result.get("vector_sync"))
+
+    def enabled_workbook(self, change=None):
+        def enable(book):
+            for sheet in HEADERS:
+                book[sheet]["E2"] = True
+            if change:
+                change(book)
+        return workbook_bytes(enable)
+
+    def test_confirmed_import_automatically_indexes_enabled_products(self):
+        response = self.submit(self.enabled_workbook(), dry_run="false")
+        self.assertEqual(response.status_code, 200, response.text)
+        result = response.json()
+        self.assertEqual(result.get("vector_sync"), {"status": "completed", "indexed": 3, "removed": 0})
+        identifiers = {item["product_type"]: item["product_id"] for item in result["items"]}
+        for kind, collection in (("hotel", "hotels_collection"), ("flight", "flights_collection"), ("car", "car_rentals_collection")):
+            points = self.vector_index.client.scroll(collection, limit=10)[0]
+            self.assertEqual([point.payload["product_id"] for point in points], [identifiers[kind]])
+        with get_connection(rows_as_dict=True) as conn:
+            row = conn.execute("SELECT details FROM operation_log WHERE actor_id=%s AND action='import_products'", (self.user["id"],)).fetchone()
+        self.assertEqual(row["details"]["after_data"]["vector_sync"], result["vector_sync"])
+
+    def test_reimport_updates_vectors_without_duplicates_and_removes_disabled_products(self):
+        self.assertEqual(self.submit(self.enabled_workbook(), dry_run="false").status_code, 200)
+        def update(book):
+            book["hotel_products"]["C2"] = "广州更新的亲子酒店"
+            book["car_products"]["E2"] = False
+        response = self.submit(self.enabled_workbook(update), dry_run="false")
+        self.assertEqual(response.json().get("vector_sync"), {"status": "completed", "indexed": 2, "removed": 1})
+        hotels = self.vector_index.client.scroll("hotels_collection", limit=10)[0]
+        self.assertEqual(len(hotels), 1)
+        self.assertIn("更新的亲子酒店", hotels[0].payload["content"])
+        self.assertEqual(self.vector_index.client.scroll("car_rentals_collection", limit=10)[0], [])
+
+    def test_vector_failure_keeps_committed_products_and_can_retry_by_reimport(self):
+        def unavailable(texts):
+            self.assertEqual(self.count_products(), 3, "向量同步必须在数据库提交后执行")
+            raise RuntimeError("embedding unavailable")
+        source = self.enabled_workbook()
+        with patch.object(self.vector_index.embeddings, "embed_documents", side_effect=unavailable):
+            response = self.submit(source, dry_run="false")
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(self.count_products(), 3)
+        result = response.json()
+        self.assertEqual(result.get("vector_sync", {}).get("status"), "failed")
+        self.assertTrue(any("向量" in warning for warning in result["warnings"]))
+        with get_connection(rows_as_dict=True) as conn:
+            row = conn.execute("SELECT details FROM operation_log WHERE actor_id=%s AND action='import_products'", (self.user["id"],)).fetchone()
+        self.assertEqual(row["details"]["after_data"]["vector_sync"]["status"], "failed")
+        retry = self.submit(source, dry_run="false")
+        self.assertEqual(retry.json().get("vector_sync", {}).get("status"), "completed")
+        self.assertEqual(retry.json()["summary"]["updated"], 3)
+        self.assertEqual(self.count_products(), 3)
+
+    def test_disabled_import_does_not_publish_products(self):
+        response = self.submit(dry_run="false")
+        self.assertEqual(response.json().get("vector_sync"), {"status": "completed", "indexed": 0, "removed": 3})
+        self.assertEqual(self.vector_index.client.get_collections().collections, [])
+
+    def test_imported_hotel_is_searchable_and_uses_current_database_price(self):
+        response = self.submit(self.enabled_workbook(), dry_run="false")
+        self.assertEqual(response.status_code, 200, response.text)
+        hotel_id = next(item["product_id"] for item in response.json()["items"] if item["product_type"] == "hotel")
+        with get_connection() as conn:
+            conn.execute("UPDATE products SET price=222.50 WHERE id=%s", (hotel_id,))
+        with patch("qdrant_client.QdrantClient.get_collections", return_value=SimpleNamespace(collections=[])):
+            from backend.app.agents.tools.hotels import hotels_vectordb, search_hotels
+        with patch.object(hotels_vectordb, "client", self.vector_index.client), \
+                patch("backend.app.rag.vectordb.vectordb.generate_embedding", return_value=[1.0, 0.0, 0.0]):
+            results = search_hotels.invoke({"query": "广州酒店", "location": "天河区", "limit": 5})
+        self.assertEqual([item["id"] for item in results], [hotel_id])
+        self.assertEqual(results[0]["price"], 222.5)
+        self.assertEqual(results[0]["name"], "广州测试酒店")
 
     def test_import_upserts_both_product_and_detail_and_preserves_ids(self):
         first = self.submit(dry_run="false")
@@ -132,7 +215,7 @@ class ProductImportTests(unittest.TestCase):
                 saved = actual[row["product_code"]]
                 self.assertEqual(saved["name"], row["name"])
                 self.assertEqual(saved["price"], Decimal(str(row["price"])))
-                self.assertIs(saved["active"], False)
+                self.assertEqual(saved["active"], str(row["active"]).strip().lower() in ("true", "1"))
                 self.assertEqual(saved["attributes"], json.loads(row["attributes"]))
                 detail = conn.execute(f"SELECT * FROM {row['product_type']}_products WHERE product_id=%s", (saved["id"],)).fetchone()
                 for field in HEADERS[row["product_type"] + "_products"][6:]:
@@ -280,6 +363,7 @@ class ProductImportTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "audit unavailable"):
                 self.submit(dry_run="false")
         self.assertEqual(self.count_products(), 0)
+        self.assertEqual(self.vector_index.client.get_collections().collections, [])
 
     def test_admin_authorization_and_file_errors(self):
         token = self.client.cookies.get("auth_token")

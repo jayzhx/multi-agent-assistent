@@ -44,9 +44,11 @@ def get_product(cursor, product_type: str, product_id: int, *, for_update: bool 
     return {'id': product[0], 'name': product[1], 'unit_price': product[2], 'attributes': product[3]}
 
 
-def normalize_date(value: Optional[Union[datetime, date]], fallback: date) -> date:
+def normalize_date(value: Optional[Union[datetime, date, str]], fallback: date) -> date:
     if value is None:
         return fallback
+    if isinstance(value, str):
+        return date.fromisoformat(value)
     return value.date() if isinstance(value, datetime) else value
 
 

@@ -3,6 +3,8 @@ import uuid
 import subprocess
 import sys
 import asyncio
+import json
+import os
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -39,6 +41,7 @@ class GraphApprovalTests(unittest.IsolatedAsyncioTestCase):
         self.call_count = 1
         self.request_keys = []
         self.hotel_id = None
+        self.hotel_dates = {}
 
         @tool
         async def book_hotel(hotel_id: int, config: RunnableConfig) -> str:
@@ -59,7 +62,7 @@ class GraphApprovalTests(unittest.IsolatedAsyncioTestCase):
                     return {"messages": AIMessage(content="模型已读取：" + results[-1].content)}
             number = len(results) + 1
             return {"messages": AIMessage(content="", tool_calls=[
-                {"id": f"call-{number + offset}", "name": "book_hotel", "args": {"hotel_id": self.hotel_id or number + offset}}
+                {"id": f"call-{number + offset}", "name": "book_hotel", "args": {"hotel_id": self.hotel_id or number + offset, **self.hotel_dates}}
                 for offset in range(self.call_count)])}
 
         self.tool_registry = {"book_hotel": book_hotel}
@@ -187,15 +190,24 @@ class GraphApprovalTests(unittest.IsolatedAsyncioTestCase):
         action = get_pending_action(self.session["session_id"])
         close_checkpointers()
         source = """
+import json
+import os
 import sys
 from backend.app.core.settings import Config
 from backend.app.db.checkpoints import PostgresCheckpointer
 Config.DATABASE_NAME = sys.argv[1]
+for name, value in json.loads(os.environ['TEST_DATABASE_CONNECTION']).items():
+    setattr(Config, name, value)
 row = PostgresCheckpointer().get_tuple({'configurable': {'thread_id': sys.argv[2]}})
 assert row.checkpoint['channel_values']['messages'][-1].tool_calls[0]['name'] == 'book_hotel'
 print('checkpoint-restored')
 """
-        child = subprocess.run([sys.executable, "-c", source, get_settings().DATABASE_NAME, self.session["session_id"]],
+        settings = get_settings()
+        # 子进程复用本次测试连接，避免隔离运行时误连环境中的业务数据库。
+        connection = {name: getattr(settings, name) for name in
+                      ("DATABASE_HOST", "DATABASE_PORT", "DATABASE_USER", "DATABASE_PASSWORD", "DATABASE_SCHEMA")}
+        child = subprocess.run([sys.executable, "-c", source, settings.DATABASE_NAME, self.session["session_id"]],
+                               env={**os.environ, "TEST_DATABASE_CONNECTION": json.dumps(connection)},
                                capture_output=True, text=True, timeout=30)
         self.assertEqual(child.returncode, 0, child.stderr)
         self.assertIn("checkpoint-restored", child.stdout)
@@ -314,7 +326,7 @@ print('checkpoint-restored')
 
     async def test_real_hotel_order_is_created_by_resumed_toolnode(self):
         from backend.app.agents.tools.hotels import book_hotel
-        from backend.app.services.order_service import list_user_orders
+        from backend.app.services.order_service import get_order_detail, list_user_orders
 
         with get_connection() as conn:
             product_id = conn.execute("""INSERT INTO products(product_code,product_type,name,price)
@@ -323,6 +335,7 @@ print('checkpoint-restored')
             conn.execute("INSERT INTO hotel_products(product_id,location,room_type) VALUES (%s,'上海','标准间')", (product_id,))
         try:
             self.hotel_id = product_id
+            self.hotel_dates = {"checkin_date": "2026-12-12", "checkout_date": "2026-12-14"}
             await self.pause()
             self.tool_registry["book_hotel"] = book_hotel
             response = await chat_service.process_user_decision(self.session, "approve")
@@ -330,8 +343,64 @@ print('checkpoint-restored')
             orders = list_user_orders(self.user["id"])
             self.assertEqual(len(orders), 1, response)
             self.assertEqual(orders[0]["order_type"], "hotel")
+            detail = get_order_detail(self.user["id"], orders[0]["id"])["detail"]
+            self.assertEqual(detail["checkin_date"], "2026-12-12")
+            self.assertEqual(detail["checkout_date"], "2026-12-14")
+            self.assertEqual(orders[0]["total_amount"], 798)
             self.assertIn("模型已读取", response)
             self.assertIn(orders[0]["order_no"], response)
+        finally:
+            with get_connection() as conn:
+                conn.execute("DELETE FROM orders WHERE user_id=%s", (self.user["id"],))
+                conn.execute("DELETE FROM products WHERE id=%s", (product_id,))
+
+    async def test_editing_pending_hotel_dates_updates_checkpoint_before_approval(self):
+        from backend.app.agents.tools.hotels import book_hotel as real_book_hotel
+        from backend.app.api import main as web_main
+        from backend.app.schemas.api import ApprovalBookingDatesPayload
+        from backend.app.services.order_service import get_order_detail, list_user_orders
+
+        with get_connection() as conn:
+            product_id = conn.execute("""INSERT INTO products(product_code,product_type,name,price)
+                VALUES (%s,'hotel','审批日期编辑酒店',399) RETURNING id""",
+                ("GRAPH-EDIT-" + uuid.uuid4().hex.upper(),)).fetchone()[0]
+            conn.execute("INSERT INTO hotel_products(product_id,location,room_type) VALUES (%s,'上海','标准间')", (product_id,))
+        try:
+            self.hotel_id = product_id
+            self.hotel_dates = {"checkin_date": "2026-12-12", "checkout_date": "2026-12-13"}
+            await self.pause()
+            original = get_pending_action(self.session["session_id"])
+            before = self.snapshot()
+            with patch.object(web_main, "approvals_enabled", return_value=True), \
+                 patch("backend.app.agents.graph.multi_agentic_graph", self.graph):
+                from fastapi import HTTPException
+                from backend.app.db.user_data_manager import get_pending_action_record
+                record = get_pending_action_record(self.session["session_id"])
+                attach_external_approval(record["id"], provider="feishu", instance_code="edit-old-instance", external_status="PENDING")
+                with patch.object(web_main, "cancel_approval_instance", new=AsyncMock(
+                    side_effect=web_main.FeishuApprovalError("撤销失败"),
+                )), self.assertRaises(HTTPException) as failure:
+                    await web_main.update_pending_booking_dates(
+                        ApprovalBookingDatesPayload(start_date="2026-12-12", end_date="2026-12-14"), self.session,
+                    )
+                self.assertEqual(failure.exception.status_code, 502)
+                self.assertEqual(self.snapshot().config, before.config)
+                self.assertEqual(get_pending_action(self.session["session_id"]), original)
+                with patch.object(web_main, "cancel_approval_instance", new=AsyncMock()):
+                    response = await web_main.update_pending_booking_dates(
+                        ApprovalBookingDatesPayload(start_date="2026-12-12", end_date="2026-12-14"),
+                        self.session,
+                    )
+            self.assertEqual(response.status_code, 200)
+            self.tool_registry["book_hotel"] = real_book_hotel
+            result = await chat_service.process_user_decision(self.session, "approve")
+            orders = list_user_orders(self.user["id"])
+
+            self.assertEqual(len(orders), 1, result)
+            detail = get_order_detail(self.user["id"], orders[0]["id"])["detail"]
+            self.assertEqual(detail["checkin_date"], "2026-12-12")
+            self.assertEqual(detail["checkout_date"], "2026-12-14")
+            self.assertEqual(orders[0]["total_amount"], 798)
         finally:
             with get_connection() as conn:
                 conn.execute("DELETE FROM orders WHERE user_id=%s", (self.user["id"],))

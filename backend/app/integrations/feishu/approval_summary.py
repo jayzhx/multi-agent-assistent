@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict
 
 from backend.app.db.database import get_connection
@@ -6,6 +6,9 @@ from backend.app.services.order_service import (
     get_product,
     resolve_service_dates,
 )
+
+
+CHINA_TIME = timezone(timedelta(hours=8))
 
 
 TOOL_LABELS = {
@@ -57,6 +60,9 @@ def format_amount(amount, currency: str = "CNY") -> str:
 
 def format_datetime(value: Any) -> str:
     if isinstance(value, datetime):
+        # 审批统一使用北京时间，与国内产品导入约定一致。
+        if value.tzinfo is not None:
+            value = value.astimezone(CHINA_TIME)
         return value.strftime("%Y-%m-%d %H:%M")
     if isinstance(value, date):
         return value.isoformat()
@@ -67,8 +73,13 @@ def join_summary(parts: list[str]) -> str:
     return "｜".join(part for part in parts if part)
 
 
-def build_detail(tool_name: str, fields: list[tuple[str, Any]]) -> Dict[str, Any]:
-    return {
+def build_detail(
+    tool_name: str,
+    fields: list[tuple[str, Any]],
+    *,
+    editable_dates: Dict[str, Any] | None = None,
+) -> Dict[str, Any]:
+    detail = {
         "action_type": tool_name,
         "title": TOOL_LABELS.get(tool_name, tool_name),
         "fields": [
@@ -76,6 +87,9 @@ def build_detail(tool_name: str, fields: list[tuple[str, Any]]) -> Dict[str, Any
             for label, value in fields
         ],
     }
+    if editable_dates:
+        detail["editable_dates"] = editable_dates
+    return detail
 
 
 def build_booking_detail(tool_name: str, args: Dict[str, Any]) -> Dict[str, Any]:
@@ -137,7 +151,14 @@ def build_booking_detail(tool_name: str, args: Dict[str, Any]) -> Dict[str, Any]
                     ("住宿", f"{nights}晚"),
                     ("预计金额", format_amount(product["unit_price"] * nights)),
                     ("酒店产品ID", product_id),
-                ])
+                ], editable_dates={
+                    "start_date": checkin_date.isoformat(),
+                    "end_date": checkout_date.isoformat(),
+                    "start_label": "入住日期",
+                    "end_label": "退房日期",
+                    "duration_label": "住宿晚数",
+                    "unit_price": float(product["unit_price"]),
+                })
 
             if tool_name == "book_car_rental":
                 product_id = int(args["rental_id"])
@@ -170,7 +191,14 @@ def build_booking_detail(tool_name: str, args: Dict[str, Any]) -> Dict[str, Any]
                     ("租期", f"{days}天"),
                     ("预计金额", format_amount(product["unit_price"] * days)),
                     ("车辆产品ID", product_id),
-                ])
+                ], editable_dates={
+                    "start_date": start_date.isoformat(),
+                    "end_date": end_date.isoformat(),
+                    "start_label": "取车日期",
+                    "end_label": "还车日期",
+                    "duration_label": "租车天数",
+                    "unit_price": float(product["unit_price"]),
+                })
 
             raise ValueError("当前产品库暂不支持行程预订。")
 

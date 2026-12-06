@@ -152,7 +152,7 @@ async def create_approval_instance(
         "approval_code": settings.FEISHU_APPROVAL_CODE,
         "user_id": settings.FEISHU_APPLICANT_USER_ID,
         "form": json.dumps(form, ensure_ascii=False),
-        "uuid": f"travel-action-{action_id}",
+        "uuid": f"travel-action-{action_id}" + (f"-{action['approval_revision']}" if action.get("approval_revision") else ""),
     }
     data = await request_feishu(
         "POST",

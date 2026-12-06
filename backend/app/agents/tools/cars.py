@@ -82,9 +82,21 @@ def search_car_rentals(
 
 
 @tool
-async def book_car_rental(rental_id: int, *, config: RunnableConfig) -> str:
-    """根据车辆产品 ID 创建当前用户的正式订单。"""
-    return create_car_order(rental_id, get_passenger_id(config), idempotency_key=config.get("configurable", {}).get("order_request_id"))
+async def book_car_rental(
+    rental_id: int,
+    start_date: date,
+    end_date: date,
+    *,
+    config: RunnableConfig,
+) -> str:
+    """按用户指定的取车、还车日期（YYYY-MM-DD）创建租车订单；还车日期为取车日期加租用天数，缺少日期时先询问用户。"""
+    return create_car_order(
+        rental_id,
+        get_passenger_id(config),
+        start_date,
+        end_date,
+        idempotency_key=config.get("configurable", {}).get("order_request_id"),
+    )
 
 
 @tool

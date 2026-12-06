@@ -9,9 +9,10 @@ from backend.app.services.order_service import (
 from langchain_core.tools import tool
 from langchain_core.runnables import RunnableConfig
 from typing import Optional, List, Dict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 flights_vectordb = VectorDB(table_name="flight_products", collection_name="flights_collection")
+CHINA_TIME = timezone(timedelta(hours=8))
 
 AIRPORT_ALIASES = {
     "深圳": "SZX",
@@ -42,7 +43,7 @@ def normalize_airport(value: Optional[str]) -> Optional[str]:
 
 def normalize_datetime(value: datetime) -> datetime:
     if value.tzinfo is None:
-        return value.replace(tzinfo=timezone.utc)
+        return value.replace(tzinfo=CHINA_TIME).astimezone(timezone.utc)
     return value.astimezone(timezone.utc)
 
 
@@ -79,7 +80,7 @@ def search_flights(
     departure: Optional[str] = None,
     arrival: Optional[str] = None,
 ) -> List[Dict]:
-    """搜索航班；提供 departure 或 arrival 时严格按机场过滤。"""
+    """搜索航班；提供 departure 或 arrival 时严格按机场过滤；指定日期时须传 start_time、end_time，不带时区的时间按北京时间处理。"""
     search_results = flights_vectordb.search(query, limit=max(limit, 20))
     departure_airport = normalize_airport(departure)
     arrival_airport = normalize_airport(arrival)

@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from backend.app.admin.storage import audit, get_resource
 from backend.app.db.database import get_connection
 from backend.app.rag.knowledge_index import get_knowledge_index
+from backend.app.rag.reranker import is_rerank_enabled, rerank_results
 
 MAX_UPLOAD = 20 * 1024 * 1024
 logger = logging.getLogger(__name__)
@@ -77,6 +78,8 @@ def index_document(document_id, actor_id, city=None):
         row = _lock_document(conn, document_id)
         if city is not None:
             row["city"] = city.strip()
+            if not row["city"]:
+                raise HTTPException(422, "请填写所属城市。")
             conn.execute("UPDATE knowledge_doc SET city=%s WHERE id=%s", (row["city"], document_id))
         conn.execute("DELETE FROM knowledge_chunks WHERE document_id=%s", (document_id,))
         try:
@@ -114,8 +117,11 @@ def index_document(document_id, actor_id, city=None):
             FROM knowledge_doc WHERE id=%s""", (document_id,)).fetchone()
 
 
-def upload_document(knowledge_id, filename, source, actor_id, city=""):
+def upload_document(knowledge_id, filename, source, actor_id, city):
     get_resource("knowledge", knowledge_id)
+    city = city.strip()
+    if not city:
+        raise HTTPException(422, "请填写所属城市。")
     filename = filename.replace("\\", "/").rsplit("/", 1)[-1]
     suffix = Path(filename).suffix.lower().lstrip(".")
     if suffix not in ("md", "txt", "pdf", "docx"):
@@ -208,7 +214,8 @@ def search_chunks(knowledge_ids, query, top_k=5, city=None, *, previous_queries=
     allowed_ids = list(dict.fromkeys(row["knowledge_id"] for row in documents))
     document_ids = [row["id"] for row in documents]
     try:
-        hits = get_knowledge_index().search(query, allowed_ids, cities=cities, document_ids=document_ids, limit=top_k)
+        candidate_limit = max(top_k * 4, 20) if is_rerank_enabled() else top_k
+        hits = get_knowledge_index().search(query, allowed_ids, cities=cities, document_ids=document_ids, limit=candidate_limit)
     except Exception as error:
         logger.exception("知识库向量检索失败")
         raise HTTPException(503, "知识库向量检索暂时不可用，请稍后重试。") from error
@@ -236,4 +243,4 @@ def search_chunks(knowledge_ids, query, top_k=5, city=None, *, previous_queries=
         if row and row["knowledge_id"] == payload.get("knowledge_id") and row["city"] == payload.get("city") \
                 and row["content"] == payload.get("content") and (not cities or row["city"] in cities):
             results.append({**row, "score": round(float(hit.score), 4)})
-    return results
+    return rerank_results(query, results, limit=top_k)

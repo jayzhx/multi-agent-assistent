@@ -13,6 +13,7 @@ from backend.app.db.database import get_connection
 
 def main():
     database_name = "travel_test_" + uuid.uuid4().hex[:12]
+    print(f"测试数据库：{database_name}", flush=True)
     # 管理连接始终指向原库，只创建和清理本次生成的测试数据库。
     with get_connection() as admin:
         admin.autocommit = True
@@ -34,7 +35,10 @@ def main():
             from backend.app.db.checkpoints import close_checkpointers
             close_checkpointers()
             Config.DATABASE_NAME = original_database
-            admin.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(database_name)))
+            # 长时间回归后管理连接可能已超时，清理时重新连接原库。
+            with get_connection() as cleanup:
+                cleanup.autocommit = True
+                cleanup.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(database_name)))
 
 
 if __name__ == "__main__":

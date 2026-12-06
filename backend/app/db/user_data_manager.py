@@ -272,6 +272,31 @@ def get_pending_action(session_id: str) -> Optional[Dict[str, Any]]:
     return row[0] if row else None
 
 
+def get_pending_action_record(session_id: str) -> Optional[Dict[str, Any]]:
+    """读取待审批动作及其外部审批信息。"""
+    ensure_session(session_id)
+    with get_connection(rows_as_dict=True) as conn:
+        row = conn.execute("""SELECT id, action, provider, external_instance_code
+            FROM pending_actions WHERE session_id=%s AND status='pending'
+            ORDER BY created_time DESC, id DESC LIMIT 1""", (session_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def update_pending_action(session_id: str, action: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """更新待审批参数并清除旧的外部审批绑定。"""
+    with get_connection(rows_as_dict=True) as conn:
+        row = conn.execute("""SELECT id, provider, external_instance_code
+            FROM pending_actions WHERE session_id=%s AND status='pending'
+            ORDER BY created_time DESC, id DESC LIMIT 1 FOR UPDATE""", (session_id,)).fetchone()
+        if not row:
+            return None
+        conn.execute("""UPDATE pending_actions SET action=%s, provider='web',
+            external_instance_code=NULL, external_task_id=NULL, external_status=NULL,
+            external_approver_user_id=NULL, external_approver_id_type=NULL,
+            updated_time=CURRENT_TIMESTAMP WHERE id=%s""", (Jsonb(action), row["id"]))
+    return dict(row)
+
+
 def get_processing_action(session_id: str) -> Optional[Dict[str, Any]]:
     """读取尚未结算的动作，供取得会话锁后的恢复流程核对。"""
     with get_connection(rows_as_dict=True) as conn:
