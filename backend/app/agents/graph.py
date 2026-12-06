@@ -100,7 +100,7 @@ def guardrail_check(state: State, config: RunnableConfig):
     if not relevance_result.is_relevant:
         logger.warning(f"⚠️ Irrelevant input detected: {relevance_result.reasoning}")
         return {
-            "messages": [AIMessage(content="抱歉，我目前可协助处理系统使用、FAQ、订单与审批查询，以及航班、酒店、租车和行程咨询。")],
+            "messages": [AIMessage(content="抱歉，我目前可协助处理系统使用、FAQ、订单与审批查询，以及航班高铁火车、酒店、租车和行程咨询。")],
             "guardrail_blocked": True,
         }
         

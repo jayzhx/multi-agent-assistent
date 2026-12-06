@@ -153,6 +153,14 @@ def assistant_runnable(agent_id, original, state, *, read_only=False):
             instructions += "\n旅游攻略城市范围说明：{tourism_city_scope}"
     else:
         instructions = "" if RETRIEVAL_INSTRUCTIONS in prompt_text else RETRIEVAL_INSTRUCTIONS
+    if agent_id in {"update_flight", "book_hotel"}:
+        from backend.app.agents.tools.travel import TRAVEL_INSTRUCTIONS
+        if TRAVEL_INSTRUCTIONS not in prompt_text:
+            instructions += TRAVEL_INSTRUCTIONS
+    if agent_id == "book_hotel":
+        from backend.app.agents.tools.travel import LOCAL_HOTEL_INSTRUCTIONS
+        if LOCAL_HOTEL_INSTRUCTIONS not in prompt_text:
+            instructions += LOCAL_HOTEL_INSTRUCTIONS
     if read_only:
         instructions += READ_ONLY_INSTRUCTIONS
     if agent_id != "primary_assistant" and state.get("knowledge_search_count", 0) >= 4:
@@ -188,6 +196,8 @@ def tool_node(original_tools, *, read_only=False):
         if agent_id != "primary_assistant":
             registry.update({item.name: item for item in mcp_tools()})
         results = []
+        travel_searches = dict(state.get("travel_searches", {}))
+        booking_drafts = dict(state.get("booking_drafts", {}))
         search_count = state.get("knowledge_search_count", 0)
         for call in calls:
             try:
@@ -204,11 +214,16 @@ def tool_node(original_tools, *, read_only=False):
                 key = f"{request.get('thread_id', '')}:{request.get('approval_request_id', '')}:{call['id']}"
                 child_config = {**config, "configurable": {**request,
                     "order_request_id": sha256(key.encode()).hexdigest(),
+                    "order_tool_call_id": call["id"],
+                    "travel_searches": travel_searches, "booking_drafts": booking_drafts,
                     "retrieval_messages": state.get("messages", [])}}
                 # 统一走 ToolNode 的异步接口，兼容仅实现 coroutine 的业务工具。
                 result = asyncio.run(ToolNode(list(registry.values())).ainvoke(
                     {"messages": [AIMessage(content="", tool_calls=[call])]}, child_config))
                 message = result["messages"][0]
+                artifact = getattr(message, "artifact", None) or {}
+                travel_searches.update(artifact.get("travel_searches", {}))
+                booking_drafts.update(artifact.get("booking_drafts", {}))
             except Exception as error:
                 message = ToolMessage(content=f"工具执行失败：{error}", name=call["name"],
                                       tool_call_id=call["id"], status="error")
@@ -223,7 +238,8 @@ def tool_node(original_tools, *, read_only=False):
             except Exception:
                 # 审计失败不能覆盖已经执行的工具结果，否则重试可能重复操作。
                 logger.exception("保存工具审计失败")
-        return {"messages": results, "knowledge_search_count": search_count}
+        return {"messages": results, "knowledge_search_count": search_count,
+                "travel_searches": travel_searches, "booking_drafts": booking_drafts}
 
     return RunnableLambda(execute)
 

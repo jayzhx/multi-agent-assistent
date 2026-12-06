@@ -35,11 +35,11 @@ FLOW_NODES = {
     "fetch_user_info": "读取会话上下文",
     "guardrail_check": "检查出行需求",
     "primary_assistant": "旅程助手分析需求",
-    "update_flight": "航班助手处理",
+    "update_flight": "交通助手处理",
     "book_hotel": "酒店助手处理",
     "book_car_rental": "租车助手处理",
     "book_excursion": "行程助手处理",
-    "enter_update_flight": "转交航班助手",
+    "enter_update_flight": "转交交通助手",
     "enter_book_hotel": "转交酒店助手",
     "enter_book_car_rental": "转交租车助手",
     "enter_book_excursion": "转交行程助手",
@@ -47,6 +47,8 @@ FLOW_NODES = {
 }
 ANSWER_NODES = {"primary_assistant", "update_flight", "book_hotel", "book_car_rental", "book_excursion"}
 FLOW_TOOLS = {
+    "search_trains": "查询火车高铁", "book_train": "预订火车模拟订单", "update_train": "修改火车订单", "cancel_train": "取消火车订单",
+    "search_hotel_rooms": "查询酒店房型", "prepare_travel_booking": "准备预订信息",
     "search_faq": "查询相关材料", "fetch_pending_action": "查询待审批内容",
     "search_knowledge": "检索知识库",
     "fetch_user_flight_information": "读取已有航班信息", "search_flights": "查询航班",
@@ -55,7 +57,7 @@ FLOW_TOOLS = {
     "search_car_rentals": "查询租车", "book_car_rental": "预订租车", "update_car_rental": "修改租车订单", "cancel_car_rental": "取消租车订单",
     "search_trip_recommendations": "查询行程推荐", "book_excursion": "预订行程", "update_excursion": "修改行程", "cancel_excursion": "取消行程",
     "book_flight": "预订航班", "update_ticket_to_new_flight": "办理航班改签", "cancel_ticket": "取消机票", "retry_order_booking": "重试订单预订",
-    "ToFlightBookingAssistant": "转交航班助手", "ToHotelBookingAssistant": "转交酒店助手",
+    "ToFlightBookingAssistant": "转交交通助手", "ToHotelBookingAssistant": "转交酒店助手",
     "ToBookCarRental": "转交租车助手", "ToBookExcursion": "转交行程助手", "CompleteOrEscalate": "返回旅程助手",
 }
 StreamEmitter = Callable[[Dict[str, Any]], Awaitable[None]]
@@ -88,6 +90,13 @@ async def message_events(user_message, langgraph_config, emit):
         elif kind in {"on_tool_start", "on_tool_end"}:
             await emit({"type": "step", "id": str(event["run_id"]), "title": FLOW_TOOLS.get(name, f"调用服务 · {name}"),
                         "status": "running" if kind == "on_tool_start" else "completed"})
+            if kind == "on_tool_end":
+                output = data.get("output")
+                artifact = getattr(output, "artifact", None) or {}
+                for result_set in artifact.get("result_sets", []):
+                    await emit({"type": "travel_results", "result_set": result_set})
+                for draft in artifact.get("drafts", []):
+                    await emit({"type": "booking_draft", "draft": draft})
         elif kind == "on_chain_stream" and event.get("parent_ids") == []:
             state = data.get("chunk", {})
             if isinstance(state, dict) and "messages" in state:
@@ -129,11 +138,32 @@ async def save_graph_approval(session_data, snapshot, emit=None):
               "graph_node": node, "checkpoint_id": checkpoint.get("configurable", {}).get("checkpoint_id"),
               "request_id": hashlib.sha256(json.dumps((session_data["session_id"],
                   checkpoint.get("configurable", {}).get("checkpoint_id"), node, calls), sort_keys=True).encode()).hexdigest()}
+    from backend.app.services.travel_actions import collect_booking_snapshots
+    try:
+        action["booking_snapshots"] = collect_booking_snapshots(calls, snapshot.values, graph_config(session_data))
+    except ValueError as error:
+        # 错误参数不能让图永远停在没有审批记录的敏感节点。
+        messages = [ToolMessage(tool_call_id=call['id'], name=call['name'], status='error',
+                                content='未创建审批，工具未执行：' + str(error)) for call in calls]
+        await asyncio.to_thread(multi_agentic_graph.update_state, graph_config(session_data), {'messages': messages}, as_node=node)
+        return '预订信息尚不能提交审批：' + str(error)
     previous = get_pending_action(session_data["session_id"])
     if previous and previous.get("graph_node") == node and previous.get("tool_calls") == calls and previous.get("checkpoint_id") == action["checkpoint_id"]:
         return WAITING_MESSAGE
+    from backend.app.services.travel_actions import assert_unused_booking_drafts
+    try:
+        assert_unused_booking_drafts(action.get('booking_snapshots'), session_data['session_id'])
+    except ValueError as error:
+        messages = [ToolMessage(tool_call_id=call['id'], name=call['name'], status='error', content=str(error)) for call in calls]
+        await asyncio.to_thread(multi_agentic_graph.update_state, graph_config(session_data), {'messages': messages}, as_node=node)
+        return str(error)
     action_id = set_pending_action(session_data["session_id"], action)
     if emit is not None:
+        from backend.app.services.travel_selection import public_draft
+        for quote in action.get('booking_snapshots', {}).values():
+            draft = snapshot.values.get('booking_drafts', {}).get(quote.get('draft_id'))
+            if draft:
+                await emit({'type': 'booking_draft', 'draft': {**public_draft(draft), 'submitted': True}})
         await emit({"type": "step", "id": f"approval-{action_id}", "title": "等待你确认敏感操作", "status": "waiting"})
     try:
         from backend.app.integrations.feishu.approval_service import create_approval_instance
@@ -171,11 +201,13 @@ def recover_processing_action(session_id, snapshot):
     return None
 
 
-async def process_user_message(session_data, user_message, emit=None):
+async def process_user_message(session_data, user_message, emit=None, booking_action=None):
     config = graph_config(session_data)
     try:
         async with session_lock(config["configurable"].get("thread_id")):
             if WEB_APP_AVAILABLE and await asyncio.to_thread(get_pending_action, session_data["session_id"]):
+                if booking_action:
+                    return "当前已有待审批操作，请先批准或拒绝，再调整预订内容。"
                 from backend.app.services.readonly_chat import process_readonly_query
                 return await process_readonly_query(session_data, user_message, emit=emit)
             previous = await asyncio.to_thread(multi_agentic_graph.get_state, config)
@@ -191,6 +223,9 @@ async def process_user_message(session_data, user_message, emit=None):
                 previous = await asyncio.to_thread(multi_agentic_graph.get_state, config)
                 if sensitive_node(previous):
                     return await save_graph_approval(session_data, previous, emit)
+            if booking_action:
+                from backend.app.services.travel_actions import handle_booking_action
+                return await handle_booking_action(session_data, previous, config, booking_action, emit)
             seen = {message.id for message in previous.values.get("messages", [])}
             answer = ""
             if WEB_APP_AVAILABLE:
@@ -209,6 +244,8 @@ async def process_user_message(session_data, user_message, emit=None):
                 return await save_graph_approval(session_data, snapshot, emit)
             return answer or "抱歉，我没有理解您的意思。您可以换一种说法吗？"
     except SessionBusyError as error:
+        return str(error)
+    except ValueError as error:
         return str(error)
     except Exception:
         logger.exception("处理用户消息失败")
@@ -253,6 +290,7 @@ async def process_user_decision(session_data, decision):
             ):
                 raise ValueError("审批对应的图状态已变化，操作未执行，请重新发起。")
             config["configurable"]["approval_request_id"] = action["request_id"]
+            config["configurable"]["approved_booking_snapshots"] = action.get("booking_snapshots", {})
             if decision == "reject":
                 messages = [ToolMessage(tool_call_id=call["id"], name=call["name"],
                                         content="用户已拒绝该操作，工具未执行。") for call in calls]
@@ -348,6 +386,9 @@ async def _process_legacy_decision(session_data: Dict[str, Any], decision: str, 
                 langgraph_config = {"configurable": {
                     **config, "order_request_id": hashlib.sha256(request_key.encode()).hexdigest(),
                 }}
+                if pending_action.get('booking_snapshots'):
+                    langgraph_config['configurable'].update(order_tool_call_id=tool_call.get('id'),
+                        approved_booking_snapshots=pending_action['booking_snapshots'])
                 result = None
                 
                 # 导入并执行对应工具

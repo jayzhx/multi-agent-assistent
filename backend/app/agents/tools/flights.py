@@ -9,9 +9,10 @@ from backend.app.services.order_service import (
 from langchain_core.tools import tool
 from langchain_core.runnables import RunnableConfig
 from typing import Optional, List, Dict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 flights_vectordb = VectorDB(table_name="flight_products", collection_name="flights_collection")
+CHINA_TIME = timezone(timedelta(hours=8))
 
 AIRPORT_ALIASES = {
     "深圳": "SZX",
@@ -42,7 +43,7 @@ def normalize_airport(value: Optional[str]) -> Optional[str]:
 
 def normalize_datetime(value: datetime) -> datetime:
     if value.tzinfo is None:
-        return value.replace(tzinfo=timezone.utc)
+        return value.replace(tzinfo=CHINA_TIME).astimezone(timezone.utc)
     return value.astimezone(timezone.utc)
 
 
@@ -71,7 +72,7 @@ def fetch_user_flight_information(*, config: RunnableConfig) -> List[Dict]:
     return [dict(zip(column_names, row)) for row in rows]
 
 @tool
-def search_flights(
+def search_local_flights(
     query: str,
     limit: int = 5,
     start_time: Optional[datetime] = None,
@@ -79,7 +80,7 @@ def search_flights(
     departure: Optional[str] = None,
     arrival: Optional[str] = None,
 ) -> List[Dict]:
-    """搜索航班；提供 departure 或 arrival 时严格按机场过滤。"""
+    """搜索航班；提供 departure 或 arrival 时严格按机场过滤；指定日期时须传 start_time、end_time，不带时区的时间按北京时间处理。"""
     search_results = flights_vectordb.search(query, limit=max(limit, 20))
     departure_airport = normalize_airport(departure)
     arrival_airport = normalize_airport(arrival)
@@ -135,18 +136,36 @@ def search_flights(
     return flights
 
 
+@tool(response_format="content_and_artifact")
+def search_flights(query: str, limit: int = 5, start_time: Optional[datetime] = None,
+                   end_time: Optional[datetime] = None, departure: Optional[str] = None,
+                   arrival: Optional[str] = None, departure_date: Optional[str] = None,
+                   passenger_count: int = 1, cabin_class: str = "经济舱", *, config: RunnableConfig):
+    """通过美团查询真实航班候选。明确传入出发地、目的地及日期；城市可包含多个机场。返回 search_id/candidate_id，选定后调用 prepare_travel_booking，不把候选编号当本地产品编号。"""
+    from .travel import query_results_sync
+    return query_results_sync('flight', {'query': query, 'departure': departure, 'arrival': arrival,
+        'departure_date': departure_date or (start_time.date().isoformat() if start_time else None),
+        'start_time': start_time, 'end_time': end_time, 'passenger_count': passenger_count,
+        'cabin_class': cabin_class}, config)
+
+
 @tool
-async def book_flight(flight_id: int, *, config: RunnableConfig) -> str:
+async def book_flight(flight_id: int, passengers: Optional[List[str]] = None,
+                      draft_id: Optional[str] = None, draft_revision: Optional[int] = None,
+                      *, config: RunnableConfig) -> str:
     """根据航班 ID 创建当前登录用户的航班订单。"""
     configuration = config.get("configurable", {})
     passenger_id = configuration.get("passenger_id")
     if not passenger_id:
         raise ValueError("未配置乘客 ID。")
-    return create_flight_order(flight_id, passenger_id, idempotency_key=configuration.get("order_request_id"))
+    from .travel import approved_snapshot
+    return create_flight_order(flight_id, passenger_id, idempotency_key=configuration.get("order_request_id"),
+        passengers=passengers, booking_snapshot=approved_snapshot(config, draft_id, draft_revision))
 
 @tool
 async def update_ticket_to_new_flight(
-    order_id: int, new_flight_id: int, *, config: RunnableConfig
+    order_id: int, new_flight_id: int, passengers: Optional[List[str]] = None,
+    draft_id: Optional[str] = None, draft_revision: Optional[int] = None, *, config: RunnableConfig
 ) -> str:
     """根据正式订单 ID 将当前用户的航班订单改签到新航班。"""
     configuration = config.get("configurable", {})
@@ -154,7 +173,9 @@ async def update_ticket_to_new_flight(
     if not passenger_id:
         raise ValueError("未配置乘客 ID。")
 
-    return update_flight_order(order_id, passenger_id, new_flight_id)
+    from .travel import approved_snapshot
+    return update_flight_order(order_id, passenger_id, new_flight_id, passengers=passengers,
+        booking_snapshot=approved_snapshot(config, draft_id, draft_revision))
 
 @tool
 async def cancel_ticket(order_id: int, *, config: RunnableConfig) -> str:

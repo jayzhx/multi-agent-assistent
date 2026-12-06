@@ -1,4 +1,5 @@
 from backend.app.rag.vectordb.vectordb import VectorDB
+from backend.app.rag.reranker import rerank_results
 from backend.app.core.settings import get_settings
 from langchain_core.tools import tool
 from langchain_core.runnables import RunnableConfig
@@ -112,13 +113,15 @@ def search_faq(
             "chunk": content,
             "similarity": result.score,
             "_keyword_score": keyword_score,
+            "_rerank_text": candidate_text,
         })
 
     faq_entries.sort(key=lambda entry: (entry["_keyword_score"], entry["similarity"]), reverse=True)
 
     ranked_entries = []
-    for entry in faq_entries[:limit]:
+    for entry in rerank_results(query, faq_entries, limit=limit, text_key="_rerank_text"):
         entry.pop("_keyword_score", None)
+        entry.pop("_rerank_text", None)
         ranked_entries.append(entry)
 
     return ranked_entries

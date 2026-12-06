@@ -94,7 +94,7 @@ def get_user_session(session_id: str) -> Dict[str, Any]:
     for item in logs:
         if item["log_type"] == "response_trace":
             trace = json.loads(item["content"])
-            traces[trace["history_id"]] = trace["steps"]
+            traces[trace["history_id"]] = trace
 
     config = dict(session["config"])
     if session["user_id"] is not None:
@@ -107,7 +107,9 @@ def get_user_session(session_id: str) -> Dict[str, Any]:
                 "timestamp": serialize_time(item["created_time"]),
                 "user_message": item["user_message"],
                 "ai_response": item["ai_response"],
-                "steps": traces.get(item["id"], []),
+                "steps": traces.get(item["id"], {}).get("steps", []),
+                "result_sets": traces.get(item["id"], {}).get("result_sets", []),
+                "booking_drafts": traces.get(item["id"], {}).get("booking_drafts", []),
             }
             for item in history
         ],
@@ -206,7 +208,8 @@ def sync_session_identity(
 
 
 def update_user_chat_history(
-    session_id: str, user_message: str, ai_response: str, *, steps: Optional[List[Dict[str, Any]]] = None
+    session_id: str, user_message: str, ai_response: str, *, steps: Optional[List[Dict[str, Any]]] = None,
+    result_sets: Optional[List[Dict[str, Any]]] = None, booking_drafts: Optional[List[Dict[str, Any]]] = None
 ) -> None:
     ensure_session(session_id)
     with get_connection() as conn:
@@ -220,12 +223,13 @@ def update_user_chat_history(
                 (session_id, user_message, ai_response),
             )
             history_id = cursor.fetchone()[0]
-            if steps:
+            if steps or result_sets or booking_drafts:
                 # 流程与回答在同一事务内保存，复用日志表，无需变更数据库结构。
                 cursor.execute(
                     """INSERT INTO operation_log (session_id, log_type, title, content)
                        VALUES (%s, 'response_trace', '本轮处理流程', %s)""",
-                    (session_id, json.dumps({"history_id": history_id, "steps": steps}, ensure_ascii=False)),
+                    (session_id, json.dumps({"history_id": history_id, "steps": steps or [],
+                        "result_sets": result_sets or [], "booking_drafts": booking_drafts or []}, ensure_ascii=False)),
                 )
 
 
@@ -270,6 +274,31 @@ def get_pending_action(session_id: str) -> Optional[Dict[str, Any]]:
             )
             row = cursor.fetchone()
     return row[0] if row else None
+
+
+def get_pending_action_record(session_id: str) -> Optional[Dict[str, Any]]:
+    """读取待审批动作及其外部审批信息。"""
+    ensure_session(session_id)
+    with get_connection(rows_as_dict=True) as conn:
+        row = conn.execute("""SELECT id, action, provider, external_instance_code
+            FROM pending_actions WHERE session_id=%s AND status='pending'
+            ORDER BY created_time DESC, id DESC LIMIT 1""", (session_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def update_pending_action(session_id: str, action: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """更新待审批参数并清除旧的外部审批绑定。"""
+    with get_connection(rows_as_dict=True) as conn:
+        row = conn.execute("""SELECT id, provider, external_instance_code
+            FROM pending_actions WHERE session_id=%s AND status='pending'
+            ORDER BY created_time DESC, id DESC LIMIT 1 FOR UPDATE""", (session_id,)).fetchone()
+        if not row:
+            return None
+        conn.execute("""UPDATE pending_actions SET action=%s, provider='web',
+            external_instance_code=NULL, external_task_id=NULL, external_status=NULL,
+            external_approver_user_id=NULL, external_approver_id_type=NULL,
+            updated_time=CURRENT_TIMESTAMP WHERE id=%s""", (Jsonb(action), row["id"]))
+    return dict(row)
 
 
 def get_processing_action(session_id: str) -> Optional[Dict[str, Any]]:

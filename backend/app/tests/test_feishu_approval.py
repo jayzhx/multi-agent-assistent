@@ -81,7 +81,7 @@ class FeishuApprovalServiceTests(unittest.IsolatedAsyncioTestCase):
         ), patch.object(
             feishu_approval_service,
             "request_feishu",
-            new=AsyncMock(return_value={"instance_code": "instance-1"}),
+            new=AsyncMock(side_effect=[{"node_list": []}, {"instance_code": "instance-1"}]),
         ) as request_feishu, patch.object(
             feishu_approval_service,
             "attach_external_approval",
@@ -92,7 +92,7 @@ class FeishuApprovalServiceTests(unittest.IsolatedAsyncioTestCase):
             )
 
         self.assertEqual(instance_code, "instance-1")
-        request_feishu.assert_awaited_once()
+        self.assertEqual(request_feishu.await_count, 2)
         form = json.loads(request_feishu.await_args.kwargs["json_body"]["form"])
         self.assertIn("审批事项：酒店预订", form[0]["value"])
         self.assertIn("酒店：", form[0]["value"])
@@ -105,6 +105,48 @@ class FeishuApprovalServiceTests(unittest.IsolatedAsyncioTestCase):
             instance_code="instance-1",
             external_status="PENDING",
         )
+
+    async def test_self_selected_approver_is_bound_before_creating_instance(self):
+        cases = [
+            ("approver-id", [], "node_approver_user_id_list", "approver-id"),
+            ("", [{"approver_range_type": 2, "approver_range_ids": ["ou-approver"]}],
+             "node_approver_open_id_list", "ou-approver"),
+        ]
+        for approver, ranges, field, expected in cases:
+            with self.subTest(approver=approver), patch.object(
+                feishu_approval_service, "is_feishu_approval_enabled", return_value=True,
+            ), patch.object(feishu_approval_service, "get_settings", return_value=SimpleNamespace(
+                FEISHU_APPROVAL_CODE="approval-code", FEISHU_APPLICANT_USER_ID="applicant-id",
+                FEISHU_FORM_FIELD_ID="widget-id", FEISHU_APPROVER_USER_ID=approver,
+            )), patch.object(feishu_approval_service, "request_feishu", new=AsyncMock(side_effect=[
+                {"node_list": [{"node_id": "approval-node", "need_approver": True,
+                                "approver_chosen_range": ranges, "empty_auto_pass": True}]},
+                {"instance_code": "instance-1"},
+            ])) as request_feishu, patch.object(feishu_approval_service, "attach_external_approval"):
+                await feishu_approval_service.create_approval_instance(10, {
+                    "tool_calls": [{"name": "book_hotel", "args": {"hotel_id": self.hotel_id}}],
+                })
+            self.assertEqual(request_feishu.await_args.kwargs["json_body"][field], [
+                {"key": "approval-node", "value": [expected]},
+            ])
+
+    async def test_missing_or_ambiguous_approver_does_not_create_auto_pass_instance(self):
+        for ids in ([], ["ou-first", "ou-second"]):
+            with self.subTest(ids=ids), patch.object(
+                feishu_approval_service, "is_feishu_approval_enabled", return_value=True,
+            ), patch.object(feishu_approval_service, "get_settings", return_value=SimpleNamespace(
+                FEISHU_APPROVAL_CODE="approval-code", FEISHU_APPLICANT_USER_ID="applicant-id",
+                FEISHU_FORM_FIELD_ID="widget-id", FEISHU_APPROVER_USER_ID="",
+            )), patch.object(feishu_approval_service, "request_feishu", new=AsyncMock(return_value={
+                "node_list": [{"node_id": "approval-node", "need_approver": True,
+                               "approver_chosen_range": [{"approver_range_type": 2,
+                                                          "approver_range_ids": ids}]}],
+            })) as request_feishu, patch.object(feishu_approval_service, "attach_external_approval"):
+                with self.assertRaisesRegex(feishu_approval_service.FeishuApprovalError, "审批人"):
+                    await feishu_approval_service.create_approval_instance(10, {
+                        "tool_calls": [{"name": "book_hotel", "args": {"hotel_id": self.hotel_id}}],
+                    })
+            self.assertEqual([call.args[0] for call in request_feishu.await_args_list], ["GET"])
 
     async def test_disabled_feishu_does_not_call_api(self):
         with patch.object(

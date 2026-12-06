@@ -2,7 +2,9 @@ import asyncio
 import logging
 
 from backend.app.services.chat_service import process_user_decision
+from backend.app.integrations.feishu.approval_service import get_approval_instance
 from backend.app.db.user_data_manager import (
+    add_operation_log,
     get_action_by_external_instance,
     get_user_session,
     update_external_approval_status,
@@ -20,6 +22,20 @@ async def apply_feishu_status(instance_code: str, external_status: str) -> str:
     action = get_action_by_external_instance(instance_code)
     if action is None:
         raise FeishuEventMappingError("未找到对应的本地审批动作。")
+
+    if normalized_status == "APPROVED" and action["status"] == "pending":
+        # 飞书可能因审批人为空而自动通过，必须核验真实人工通过记录。
+        instance = await get_approval_instance(instance_code)
+        manually_approved = instance.get("status") == "APPROVED" and any(
+            item.get("type") == "PASS" and (item.get("user_id") or item.get("open_id"))
+            for item in instance.get("timeline", [])
+        )
+        if not manually_approved:
+            message = "飞书审批缺少人工通过记录，已拦截自动执行；请在审批页面核对后手动批准或拒绝。"
+            update_external_approval_status(instance_code, "AUTO_APPROVED")
+            if action.get("external_status") != "AUTO_APPROVED":
+                add_operation_log(action["session_id"], {"type": "error", "title": "飞书自动通过已拦截", "content": message})
+            return message
 
     update_external_approval_status(instance_code, normalized_status)
     decisions = {

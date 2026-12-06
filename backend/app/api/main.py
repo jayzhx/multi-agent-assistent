@@ -1,7 +1,7 @@
 from fastapi import FastAPI, Request, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
-from datetime import datetime
+from datetime import date, datetime, timezone
 import uuid
 import asyncio
 import json
@@ -17,6 +17,8 @@ from backend.app.services.order_service import (
     query_user_orders,
 )
 from backend.app.core.settings import get_settings
+from backend.app.api.route_planning import create_router as create_route_planning_router
+from backend.app.api.travel_planning import create_router as create_travel_planning_router
 from backend.app.core.humanloop_manager import approvals_enabled
 from backend.app.schemas.api import (
     ApprovalDecision,
@@ -26,6 +28,7 @@ from backend.app.schemas.api import (
     PasswordChangePayload,
     ProfileUpdatePayload,
     RegisterPayload,
+    ApprovalBookingDatesPayload,
 )
 from backend.app.db.user_data_manager import (
     get_latest_user_session_id,
@@ -35,8 +38,10 @@ from backend.app.db.user_data_manager import (
     sync_session_identity,
     update_user_chat_history,
     get_pending_action,
+    get_pending_action_record,
     get_operation_log,
     set_pending_action,
+    update_pending_action,
 )
 from backend.app.core.auth_manager import (
     initialize_auth_schema,
@@ -49,6 +54,7 @@ from backend.app.core.auth_manager import (
 )
 from backend.app.integrations.feishu.approval_service import (
     FeishuApprovalError,
+    cancel_approval_instance,
     check_feishu_readiness,
     create_approval_instance,
     get_approval_instance,
@@ -154,21 +160,36 @@ def build_public_pending_action(action: dict) -> dict:
     }
 
 
-async def create_pending_approval(session_id: str, action: dict) -> dict:
-    """使用与聊天相同的会话锁，避免覆盖正在执行的审批。"""
+@asynccontextmanager
+async def pending_approval_lock(session_id: str):
+    """使用与聊天相同的会话锁，串行校验草稿和保存审批。"""
     from backend.app.db.session_lock import SessionBusyError, session_lock
     from backend.app.db.user_data_manager import get_processing_action
     try:
         async with session_lock(session_id):
             if get_pending_action(session_id) or get_processing_action(session_id):
                 raise HTTPException(409, "当前会话已有待审批操作，请先处理。")
-            return await _create_pending_approval(session_id, action)
+            yield
     except SessionBusyError as error:
         raise HTTPException(409, str(error)) from error
 
 
+async def create_pending_approval(session_id: str, action: dict) -> dict:
+    async with pending_approval_lock(session_id):
+        return await _create_pending_approval(session_id, action)
+
+
 async def _create_pending_approval(session_id: str, action: dict) -> dict:
     """保存待审批动作，并在配置完整时同步创建飞书实例。"""
+    from backend.app.services.travel_actions import assert_unused_booking_drafts
+    try:
+        snapshots = action.get('booking_snapshots') or {}
+        assert_unused_booking_drafts(snapshots, session_id)
+    except ValueError as error:
+        raise HTTPException(409, str(error)) from error
+    now = datetime.now(timezone.utc)
+    if any(datetime.fromisoformat(snapshot['expires_at']) <= now for snapshot in snapshots.values()):
+        raise HTTPException(422, "候选报价已过期，请重新查询后选择。")
     action_id = set_pending_action(session_id, action)
     instance_code = None
     try:
@@ -193,6 +214,10 @@ def get_current_user(request: Request) -> dict:
     if current_user is None:
         raise HTTPException(status_code=401, detail="请先登录后再继续操作。")
     return current_user
+
+
+app.include_router(create_route_planning_router(get_current_user))
+app.include_router(create_travel_planning_router(get_current_user))
 
 
 def build_session_data(session_id: str, current_user: dict) -> dict:
@@ -366,23 +391,37 @@ async def activate_session_endpoint(
     apply_session_cookie(response, session_id)
     return response
 
+async def process_chat_turn(session_data, chat_message, forward=None):
+    """为两个聊天入口收集本轮卡片并保存会话历史。"""
+    steps = {}
+    result_sets = {}
+    booking_drafts = {}
+
+    async def emit(event):
+        if event["type"] == "step":
+            steps[event["id"]] = {**event, "timestamp": datetime.now().isoformat()}
+        elif event["type"] == "travel_results":
+            result_sets[event["result_set"]["search_id"]] = event["result_set"]
+        elif event["type"] == "booking_draft":
+            booking_drafts[event["draft"]["draft_id"]] = event["draft"]
+        if forward is not None:
+            await forward(event)
+
+    kwargs = {"booking_action": chat_message.booking_action} if chat_message.booking_action else {}
+    response = await process_user_message(session_data, chat_message.message, emit=emit, **kwargs)
+    history = {"steps": list(steps.values()), "result_sets": list(result_sets.values()),
+               "booking_drafts": list(booking_drafts.values())}
+    await asyncio.to_thread(update_user_chat_history, session_data["session_id"], chat_message.message, response, **history)
+    return {"response": response, **{key: history[key] for key in ("result_sets", "booking_drafts") if history[key]}}
+
+
 @app.post("/chat")
 async def chat(chat_message: ChatMessage, session_data: dict = Depends(get_session_data)):
-    """Process a chat message and return the AI response."""
+    """返回聊天回复及本轮生成的候选和草稿。"""
     try:
-        # Process the user message
-        ai_response = await process_user_message(session_data, chat_message.message)
-
-        # Update the user's chat history
-        update_user_chat_history(session_data["session_id"], chat_message.message, ai_response)
-
-        # Return the AI response
-        return JSONResponse(content={"response": ai_response})
-
+        return JSONResponse(content=await process_chat_turn(session_data, chat_message))
     except Exception as e:
-        # Log the error for debugging
         print(f"Error processing chat message: {e}")
-        # Return a user-friendly error message
         return JSONResponse(content={"error": "An unexpected error occurred. Please try again later."}, status_code=500)
 
 _chat_stream_tasks = set()
@@ -392,21 +431,11 @@ _chat_stream_tasks = set()
 async def chat_stream(chat_message: ChatMessage, session_data: dict = Depends(get_session_data)):
     """实时发送本轮正文和处理流程，保存历史后才发送完成事件。"""
     queue = asyncio.Queue()
-    steps = {}
-
-    async def emit(event):
-        if event["type"] == "step":
-            steps[event["id"]] = {**event, "timestamp": datetime.now().isoformat()}
-        await queue.put(event)
 
     async def process():
         try:
-            response = await process_user_message(session_data, chat_message.message, emit=emit)
-            await asyncio.to_thread(
-                update_user_chat_history, session_data["session_id"], chat_message.message, response,
-                steps=list(steps.values()),
-            )
-            await queue.put({"type": "done", "response": response})
+            result = await process_chat_turn(session_data, chat_message, queue.put)
+            await queue.put({"type": "done", "response": result["response"]})
         except Exception:
             await queue.put({"type": "error", "message": "处理请求时出现异常，请刷新会话和订单核对结果。"})
         finally:
@@ -450,6 +479,94 @@ async def get_pending_action_endpoint(session_data: dict = Depends(get_session_d
     except Exception as e:
         print(f"Error checking pending action: {e}")
         return JSONResponse(content={"error": "An unexpected error occurred. Please try again later."}, status_code=500)
+
+
+@app.post("/pending-action/booking-dates")
+async def update_pending_booking_dates(
+    payload: ApprovalBookingDatesPayload,
+    session_data: dict = Depends(get_session_data),
+):
+    """修改酒店或租车待审批日期，并按新参数重发飞书审批。"""
+    if not approvals_enabled():
+        raise HTTPException(409, "当前未启用审批功能。")
+    if payload.end_date <= payload.start_date:
+        raise HTTPException(422, "结束日期必须晚于开始日期。")
+    from backend.app.db.session_lock import SessionBusyError, session_lock
+    from backend.app.db.user_data_manager import add_operation_log
+    try:
+        async with session_lock(session_data["session_id"]):
+            record = get_pending_action_record(session_data["session_id"])
+            if not record:
+                raise HTTPException(409, "当前没有待审批操作。")
+            if payload.request_id and payload.request_id != record["action"].get("request_id"):
+                raise HTTPException(409, "待审批内容已更新，请刷新后再修改日期。")
+            action = dict(record["action"])
+            if action.get("booking_snapshots"):
+                raise HTTPException(409, "外部报价与预订条件绑定，请先拒绝当前审批，重新查询修改后的报价再提交。")
+            calls = list(action.get("tool_calls") or [])
+            if payload.tool_index >= len(calls):
+                raise HTTPException(422, "待审批项目不存在。")
+            call = dict(calls[payload.tool_index])
+            args = dict(call.get("args") or {})
+            tool_name = call.get("name")
+            if tool_name == "book_hotel":
+                args.update(checkin_date=payload.start_date.isoformat(), checkout_date=payload.end_date.isoformat())
+            elif tool_name == "book_car_rental":
+                args.update(start_date=payload.start_date.isoformat(), end_date=payload.end_date.isoformat())
+            else:
+                raise HTTPException(422, "航班时间固定，当前操作不可修改日期。")
+            call["args"] = args
+            calls[payload.tool_index] = call
+            action["tool_calls"] = calls
+            public_action = build_public_pending_action(action)
+            snapshot = None
+            if action.get("graph_node"):
+                from backend.app.services.chat_service import graph_config, sensitive_node
+                from backend.app.agents.graph import multi_agentic_graph
+                config = graph_config(session_data)
+                snapshot = await asyncio.to_thread(multi_agentic_graph.get_state, config)
+                messages = snapshot.values.get("messages", [])
+                actual_calls = getattr(messages[-1], "tool_calls", []) if messages else []
+                checkpoint_id = (getattr(snapshot, "config", {}) or {}).get("configurable", {}).get("checkpoint_id")
+                if (sensitive_node(snapshot) != action["graph_node"] or actual_calls != record["action"].get("tool_calls")
+                        or action.get("checkpoint_id") and checkpoint_id != action["checkpoint_id"]):
+                    raise HTTPException(409, "待审批操作已变化，请刷新后重试。")
+            action["request_id"] = uuid.uuid4().hex
+            action["approval_revision"] = int(action.get("approval_revision") or 0) + 1
+            old_instance = record.get("external_instance_code")
+            if old_instance:
+                try:
+                    await cancel_approval_instance(old_instance, get_settings().FEISHU_APPLICANT_USER_ID)
+                except FeishuApprovalError as error:
+                    raise HTTPException(502, f"旧飞书审批撤销失败：{error}") from error
+            if snapshot is not None:
+                # 修改模型发起的工具调用，下一步仍需停在敏感工具节点等待审批。
+                updated_message = messages[-1].copy(update={"tool_calls": calls})
+                await asyncio.to_thread(multi_agentic_graph.update_state, config, {"messages": [updated_message]},
+                                        as_node=action["graph_node"].removesuffix("_sensitive_tools"))
+                updated_snapshot = await asyncio.to_thread(multi_agentic_graph.get_state, config)
+                action["checkpoint_id"] = (getattr(updated_snapshot, "config", {}) or {}).get("configurable", {}).get("checkpoint_id")
+            action_id = record["id"]
+            if update_pending_action(session_data["session_id"], action) is None:
+                raise HTTPException(409, "待审批操作已失效，请刷新后重试。")
+            instance_code = None
+            warning = None
+            try:
+                instance_code = await create_approval_instance(action_id, action)
+            except FeishuApprovalError as error:
+                warning = f"日期已保存，但新的飞书审批创建失败：{error}。可在本页面核对后处理。"
+                add_operation_log(session_data["session_id"], {"type": "error", "title": "飞书审批重建失败", "content": str(error)})
+            add_operation_log(session_data["session_id"], {
+                "type": "system_message", "title": "待审批日期已更新",
+                "content": f"{payload.start_date.isoformat()} 至 {payload.end_date.isoformat()}，请重新核对审批内容。",
+            })
+            return JSONResponse(content={
+                "pending_action": {**public_action, **action},
+                "feishu_instance_code": instance_code,
+                "warning": warning,
+            })
+    except SessionBusyError as error:
+        raise HTTPException(409, str(error)) from error
 
 
 @app.post("/approve-action")
@@ -514,7 +631,7 @@ async def get_operation_log_endpoint(session_data: dict = Depends(get_session_da
 @app.get("/orders")
 async def get_orders_endpoint(
     status: int | None = Query(None, ge=1, le=5),
-    order_type: Literal["flight", "hotel", "car"] | None = None,
+    order_type: Literal["flight", "train", "hotel", "car"] | None = None,
     page: int = 1,
     page_size: int = 10,
     current_user: dict = Depends(get_current_user),
@@ -560,6 +677,7 @@ async def request_order_cancellation(
     if order["status"] not in (1, 2, 3):
         raise HTTPException(status_code=400, detail="当前订单状态不可申请取消。")
     tool_names = {
+        "train": "cancel_train",
         "flight": "cancel_ticket",
         "hotel": "cancel_hotel",
         "car": "cancel_car_rental",
@@ -582,6 +700,12 @@ async def request_order_update(
     session_data: dict = Depends(get_session_data),
 ):
     """为订单改期或改签创建待审批动作。"""
+    async with pending_approval_lock(session_data["session_id"]):
+        action = await prepare_order_update_action(order_id, payload, session_data)
+        return JSONResponse(content=await _create_pending_approval(session_data["session_id"], action))
+
+
+async def prepare_order_update_action(order_id, payload, session_data):
     try:
         order = get_order_detail(session_data["user"]["id"], order_id)
     except ValueError as error:
@@ -590,11 +714,41 @@ async def request_order_update(
     order_type = order["order_type"]
     if order["status"] != 3:
         raise HTTPException(status_code=400, detail="只有已确认订单可以申请修改。")
+    if order_type in {'flight', 'train', 'hotel'}:
+        from backend.app.services.travel_actions import prepare_order_change
+        from backend.app.services.travel_selection import booking_tool_call
+        from backend.app.services.chat_service import graph_config, multi_agentic_graph
+        config = graph_config(session_data)
+        state = await asyncio.to_thread(multi_agentic_graph.get_state, config)
+        try:
+            draft, _ = await prepare_order_change(order, payload, state.values, config)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
+        if draft:
+            call = booking_tool_call(draft)
+            call['name'] = {'flight': 'update_ticket_to_new_flight', 'train': 'update_train', 'hotel': 'update_hotel'}[order_type]
+            args = call['args']
+            if order_type in {'flight', 'train'}:
+                args['new_' + order_type + '_id'] = args.pop(order_type + '_id')
+            else:
+                args.pop('hotel_id')
+            args['order_id'] = order_id
+            return {'tool_calls': [call], 'timestamp': datetime.now().timestamp(),
+                    'booking_snapshots': {call['id']: draft['booking_snapshot']}}
     if order_type == "flight":
         if payload.new_flight_id is None:
             raise HTTPException(status_code=400, detail="航班改签需要 new_flight_id。")
         tool_name = "update_ticket_to_new_flight"
         args = {"order_id": order_id, "new_flight_id": payload.new_flight_id}
+        if payload.passengers is not None:
+            args['passengers'] = payload.passengers
+    elif order_type == "train":
+        if payload.new_train_id is None:
+            raise HTTPException(400, "火车改签需要 new_train_id。")
+        tool_name = 'update_train'
+        args = {'order_id': order_id, 'new_train_id': payload.new_train_id}
+        if payload.passengers is not None:
+            args['passengers'] = payload.passengers
     elif order_type == "hotel":
         if payload.start_date is None or payload.end_date is None:
             raise HTTPException(status_code=400, detail="酒店修改需要入住和退房日期。")
@@ -604,6 +758,8 @@ async def request_order_update(
             "checkin_date": payload.start_date.isoformat(),
             "checkout_date": payload.end_date.isoformat(),
         }
+        args.update({key: getattr(payload, key) for key in ('room_count', 'adult_count', 'child_count', 'guest_names')
+                     if getattr(payload, key) is not None})
     elif order_type == "car":
         if payload.start_date is None or payload.end_date is None:
             raise HTTPException(status_code=400, detail="租车修改需要取车和还车日期。")
@@ -616,7 +772,7 @@ async def request_order_update(
     else:
         raise HTTPException(status_code=400, detail="当前不支持该订单类型。")
 
-    action = {
+    return {
         "tool_calls": [{
             "id": f"order-update-{uuid.uuid4().hex}",
             "name": tool_name,
@@ -624,7 +780,6 @@ async def request_order_update(
         }],
         "timestamp": datetime.now().timestamp(),
     }
-    return JSONResponse(content=await create_pending_approval(session_data["session_id"], action))
 
 
 @app.post("/orders/{order_id}/retry-request")

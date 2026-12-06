@@ -74,7 +74,7 @@ class AdminTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         knowledge_id = response.json()["item"]["id"]
         self.resource_ids.append(knowledge_id)
-        uploaded = self.client.post(f"/admin/knowledge/{knowledge_id}/documents?filename=policy.md",
+        uploaded = self.client.post(f"/admin/knowledge/{knowledge_id}/documents?filename=policy.md&city=上海",
                                     content="# 退款规则\n出发前三天可以申请全额退款。".encode(),
                                     headers={"Content-Type": "application/octet-stream"})
         self.assertEqual(uploaded.status_code, 200, uploaded.text)
@@ -140,6 +140,14 @@ class AdminTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         return response.json()["item"]
 
+    def create_legacy_knowledge_document(self, content, knowledge_id=None):
+        """模拟旧版已导入但未标注城市的历史文档。"""
+        document = self.create_knowledge_document("历史城市", content, knowledge_id)
+        self.vector_index.replace_document(document["knowledge_id"], document["id"], "", [content])
+        with get_connection() as conn:
+            conn.execute("UPDATE knowledge_doc SET city='' WHERE id=%s", (document["id"],))
+        return {**document, "city": ""}
+
     def test_available_knowledge_cities_only_include_ready_metadata(self):
         from backend.app.admin import knowledge
         available_cities = getattr(knowledge, "available_knowledge_cities", None)
@@ -149,7 +157,7 @@ class AdminTests(unittest.TestCase):
         shanghai = self.create_knowledge_document(" 上海 ", "上海旅游路线")
         self.create_knowledge_document("上海", "上海景点介绍", shanghai["knowledge_id"])
         xiamen = self.create_knowledge_document("厦门", "厦门旅游路线", shanghai["knowledge_id"])
-        self.create_knowledge_document("", "未标注城市的资料", shanghai["knowledge_id"])
+        self.create_legacy_knowledge_document("未标注城市的资料", shanghai["knowledge_id"])
         disabled = self.create_knowledge_document("北京", "北京旅游路线")
         self.client.put(f"/admin/knowledge/{disabled['knowledge_id']}", json={"status": "disabled"})
         for city, status in (("杭州", "failed"), ("南京", "processing"), ("天津", "pending")):
@@ -162,6 +170,35 @@ class AdminTests(unittest.TestCase):
         self.assertEqual(available_cities(), ["上海"])
         self.client.put(f"/admin/knowledge/{shanghai['knowledge_id']}", json={"status": "disabled"})
         self.assertEqual(available_cities(), [])
+
+    def test_document_upload_requires_a_nonblank_city(self):
+        self.promote()
+        response = self.client.post("/admin/knowledge", json={"name": "必填城市校验"})
+        self.assertEqual(response.status_code, 200, response.text)
+        knowledge_id = response.json()["item"]["id"]
+        self.resource_ids.append(knowledge_id)
+        path = f"/admin/knowledge/{knowledge_id}/documents"
+        for city in (None, "", "   ", "\u3000\t"):
+            with self.subTest(city=city):
+                params = {"filename": "guide.md"}
+                if city is not None:
+                    params["city"] = city
+                response = self.client.post(path, params=params, content="城市旅游攻略".encode("utf-8"),
+                                            headers={"Content-Type": "application/octet-stream"})
+                self.assertEqual(response.status_code, 422, response.text)
+                self.assertEqual(self.client.get(path).json()["items"], [])
+
+    def test_document_city_cannot_be_cleared_on_retry(self):
+        self.promote()
+        document = self.create_knowledge_document("上海", "上海旅游路线")
+        for city in ("", "   ", "\u3000\t"):
+            with self.subTest(city=city):
+                response = self.client.post(f"/admin/documents/{document['id']}/retry", params={"city": city})
+                self.assertEqual(response.status_code, 422, response.text)
+                current = self.client.get(f"/admin/documents/{document['id']}").json()
+                self.assertEqual(current["item"]["city"], "上海")
+                hits = self.vector_index.search("旅游", [document["knowledge_id"]], cities=["上海"])
+                self.assertEqual([hit.payload["document_id"] for hit in hits], [document["id"]])
 
     def test_document_upload_writes_city_and_vectors(self):
         self.promote()
@@ -229,7 +266,7 @@ class AdminTests(unittest.TestCase):
         self.create_knowledge_document("上海", "上海住宿资料 SHARED-HOTEL")
         self.create_knowledge_document("上海", "上海游玩资料 SHARED-EXCURSION")
         self.create_knowledge_document("杭州", "杭州旅游资料 OTHER-CITY")
-        self.create_knowledge_document("", "未指定城市资料 NO-CITY")
+        self.create_legacy_knowledge_document("未指定城市资料 NO-CITY")
         disabled = self.create_knowledge_document("上海", "停用资料 DISABLED-KNOWLEDGE")
         self.client.put(f"/admin/knowledge/{disabled['knowledge_id']}", json={"status": "disabled"})
         failed = self.create_knowledge_document("上海", "索引失败资料 FAILED-DOCUMENT")

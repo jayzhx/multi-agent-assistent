@@ -3,12 +3,15 @@ from datetime import datetime
 from langchain_core.prompts import ChatPromptTemplate
 from backend.app.agents.tools import (
     search_hotels,
+    search_local_hotels,
     book_hotel,
     update_hotel,
     cancel_hotel,
     fetch_order_detail,
     fetch_user_orders,
+    search_hotel_rooms, prepare_travel_booking,
 )
+from backend.app.agents.tools.travel import LOCAL_HOTEL_INSTRUCTIONS, TRAVEL_INSTRUCTIONS
 from backend.app.agents.assistants.assistant_base import Assistant, CompleteOrEscalate, llm
 
 # 酒店助手提示词
@@ -16,11 +19,14 @@ hotel_booking_prompt = ChatPromptTemplate.from_messages(
     [
         (
             "system",
-            RETRIEVAL_INSTRUCTIONS +
+            RETRIEVAL_INSTRUCTIONS + TRAVEL_INSTRUCTIONS + LOCAL_HOTEL_INSTRUCTIONS +
             "你是一名专门负责酒店产品查询、住宿建议、预订、修改和取消的助手。"
             "当用户需要处理与酒店相关的操作时，主助手会将任务交给你。"
             "你可以根据用户需求查询可订酒店、创建预订、修改已有预订，以及取消预订。"
-            "用户提供 hotel_id 并明确要求预订时，必须立即调用 book_hotel；hotel_id 是产品 ID，不能传给 fetch_order_detail。"
+            "用户选中 Rolling 具体房型后先准备草稿；草稿完整且用户确认提交时调用 book_hotel，hotel_id 是本地产品编号，不能传给订单查询。"
+            "预订时必须将用户指定的入住、退房日期以 YYYY-MM-DD 传入 checkin_date、checkout_date。"
+            "用户说入住某日并住 N 晚时，退房日期为入住日期加 N 天；例如 2026.12.12 入住两晚，退房日期是 2026-12-14。"
+            "不得用产品默认日期或明天入住一晚替代用户要求；日期或晚数不明确时先询问用户。"
             "只有用户提供正式 order_id 或明确询问自己的已有订单时，才调用订单查询工具。"
             "搜索时必须把用户明确给出的城市或行政区传入 location 参数。"
             "如果指定地点没有结果，应如实告知，不得为了补足数量放宽地点条件。"
@@ -54,7 +60,7 @@ hotel_booking_prompt = ChatPromptTemplate.from_messages(
 ).partial(time=datetime.now())
 
 # 酒店助手工具
-book_hotel_safe_tools = [search_knowledge, search_hotels, fetch_user_orders, fetch_order_detail, CompleteOrEscalate]
+book_hotel_safe_tools = [search_knowledge, search_hotels, search_local_hotels, search_hotel_rooms, prepare_travel_booking, fetch_user_orders, fetch_order_detail, CompleteOrEscalate]
 book_hotel_sensitive_tools = [book_hotel, update_hotel, cancel_hotel]
 book_hotel_tools = book_hotel_safe_tools + book_hotel_sensitive_tools
 

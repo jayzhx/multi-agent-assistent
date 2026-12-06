@@ -14,8 +14,11 @@ from backend.app.db.database import get_connection
 
 
 def initialize_schema():
+    migration_dir = Path(__file__).parents[1] / "migrations"
     with get_connection() as conn:
-        conn.execute((Path(__file__).parents[1] / "migrations" / "init_postgresql.sql").read_text(encoding="utf-8"))
+        conn.execute((migration_dir / "init_postgresql.sql").read_text(encoding="utf-8"), prepare=False)
+        # 已有表不会被建表语句更新，启动时还需同步产品类型及订单报价字段。
+        conn.execute((migration_dir / "003_meituan_travel.sql").read_text(encoding="utf-8"), prepare=False)
 
 
 def cipher():

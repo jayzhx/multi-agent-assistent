@@ -1,5 +1,19 @@
 # multi-agent-assistent
 
+## 美团交通、Rolling 酒店查询与本地模拟预订
+
+航班、高铁及普通火车继续通过服务端美团 Skill CLI 查询；在被忽略的 `.env.local` 配置 `MEITUAN_HT_TOKEN`，如自动发现失败再设置 `MEITUAN_CLI_PATH` 指向 `@meituan-travel/ht-ai/dist/index.js`，并保证 Node.js 可用。酒店搜索与房型查价改为 Rolling MCP：配置服务端 `ROLLING_API_KEY`，默认地址为 `https://mcp.rollinggo.cn/mcp`（可通过 `ROLLING_MCP_URL` 设置）。复用现有 MCP HTTP 初始化、鉴权及会话处理，仅调用 `searchHotels`、`getHotelDetail`，不调用远端下单。部署时固定美团 CLI 安装版本，运行时不自动下载。配置示例不包含真实凭据。
+
+升级现有数据库先执行 `python -m backend.app.scripts.setup_database`，新增 `train_products`、`train_orders` 及订单报价、多人交通明细字段。迁移可重复运行，旧航班明细从历史订单回填，不重命名原有图节点及智能体配置 ID。
+
+聊天中的结果卡片与自然语言选择共用候选快照和预订草稿。先选择班次或酒店房型，再填写乘客姓名／入住人、日期和房间数，保存并核对总额后提交 Web 或飞书审批。候选默认十五分钟有效，交通通过 `MEITUAN_QUOTE_TTL`、Rolling 酒店通过 `ROLLING_QUOTE_TTL` 调整；报价条件变化时重新查询。Rolling 搜索最低均价仅用于酒店比选；选定具体房型后，以其 `averagePrice × 晚数 × 房间数` 计算本地模拟总额，并在卡片、草稿、审批和订单快照中保留来源及计价说明。该金额不是供应商最终含税成交价。Rolling 成人数、儿童数按每间房填写，儿童还需年龄数组。缺少酒店/套餐标识、有效数值价格或日期不一致时不能提交。
+
+审批通过后仅生成本地模拟订单，不向美团或 Rolling 付款、锁票、锁房或出票。金额和业务明细以签名审批快照为准；后续产品改价不改变本次确认内容。Rolling 的 `isOnRequest` 原样保留为需确认提示，不代表供应商确认有房，也不阻止本地模拟下单。交通支持同班次同舱席的多名成人乘客，全单改签或取消；儿童／婴儿差价未知时不推算。修改外部来源订单会先查询新条件报价，再审批；取消只更新本地记录。再次购买需重新选择产品建立新草稿。
+
+Rolling 无可用房型且用户明确同意时，酒店助手可使用 `search_local_hotels` 查询本地目录模拟报价。传入入住、退房日期后直接读取 PostgreSQL 中启用且有正数价格的本地产品，按日期排除占用，按地点、酒店、房型、人数和每晚预算筛选，返回每间每晚单价及整单总额，不依赖向量服务。结果须明确标为本地模拟报价；Rolling、美团来源产品不能借此绕过报价快照校验，也不能将其他酒店的价格套到原候选上。用户选择本地产品、补齐入住人并确认总额后，通过现有 `book_hotel` 和审批创建本地订单。已有管理员配置会一次性更新酒店查询工具的默认说明及参数，保留启停、绑定和自定义提示词。
+
+聊天请求兼容原有 `message`，可选 `booking_action` 支持 `select`、`update_draft`、`submit`；SSE 新增 `travel_results` 和 `booking_draft`，结果与草稿随历史恢复。订单类型新增 `train`。火车当前按用户选中结果入库，不扩展 Excel 导入或向量检索。
+
 ## 启动说明
 
 1. 确保 PostgreSQL 已启动，并在根目录 `.env.local` 中配置数据库连接参数。
@@ -28,7 +42,7 @@
 .\.venv\Scripts\python.exe -m backend.app.scripts.setup_database
 ```
 
-完整依赖声明及锁文件位于 `backend/pyproject.toml`、`backend/poetry.lock`。检查点复用当前 `DATABASE_*` 配置和 `travel` schema，自定义 saver 只使用 `graph_checkpoints` 一张表。每个检查点一行，保存完整图状态、通道版本、父检查点、元数据及节点写入；节点写入通过事务和行锁合并，普通写入重复提交保留首次结果，错误等特殊写入允许更新。会话继续使用原来的 `thread_id`，重启后可读取消息及暂停位置；数据库不可用时会报错，不回退到内存。新环境初始化后为 16 张业务表加 1 张检查点表。
+完整依赖声明及锁文件位于 `backend/pyproject.toml`、`backend/poetry.lock`。检查点复用当前 `DATABASE_*` 配置和 `travel` schema，自定义 saver 只使用 `graph_checkpoints` 一张表。每个检查点一行，保存完整图状态、通道版本、父检查点、元数据及节点写入；节点写入通过事务和行锁合并，普通写入重复提交保留首次结果，错误等特殊写入允许更新。会话继续使用原来的 `thread_id`，重启后可读取消息及暂停位置；数据库不可用时会报错，不回退到内存。新环境初始化后为 18 张业务表加 1 张检查点表。
 
 迁移命令需要 `pg_dump` 可在 PATH 中找到，先备份旧表至被 Git 忽略的 `outputs/checkpoint-backups/`，再在一个事务内转换数据、校验检查点及节点写入，最后删除 `checkpoint_migrations`、`checkpoints`、`checkpoint_blobs`、`checkpoint_writes`。转换失败会回滚，目标表已有数据时停止以避免覆盖；已有单表环境可重复执行。检测到未迁移旧表时，运行时会明确提示迁移，不会把旧会话当成空状态。备份含会话内容，请保留在本地。新版开始写入后若回滚，需转换新增检查点，不能直接启动使用旧四表的程序。
 
@@ -46,6 +60,24 @@
 
 上线前的内存检查点无法自动转换；原聊天展示历史仍保留，首次使用持久化图后的消息与执行状态才可完整恢复。
 
+## 路途规划
+
+登录后从左侧“路途规划”进入 `/route-planning`，输入并选择出发地和目的地，可查询驾车、公交／地铁、步行和骑行方案。地点搜索使用高德 MCP，路线摘要、分步指引和地图折线统一来自高德 Web 服务，网页地图仅绘制所选方案。
+
+在根目录被 Git 忽略的 `.env.local` 中配置 `AMAP_API_KEY`（Web 服务 Key）、`AMAP_JS_API_KEY`（Web端 JS API Key）和 `AMAP_SECURITY_JS_CODE`（JS Key 配套安全密钥），配置后重启后端。JS Key 需按高德控制台要求配置实际访问域名；服务端 Key 和安全密钥不返回浏览器。地图服务通过根路径 `/_AMapService` 的同源受限代理补入安全密钥，不接受任意上游地址。
+
+地点与路线接口均要求登录，不创建订单、审批或路线历史。地图加载失败时仍可查看文字方案并重试；预计耗时和费用仅供参考，实际出行以现场情况为准。
+
+## 旅行方案推荐
+
+出行服务页右侧的“出行辅助”可填写出发地、目的地、游玩天数（1～14）、出行人数（1～99）及全员整趟人民币总预算，生成每日景点、往返交通建议、餐饮住宿区域建议和预算拆分。出发地支持任意城市，目的地通过下拉框从已启用且索引完成的知识库城市中选择，不维护独立目的地名单。
+
+`GET /travel-planning/cities` 返回去重后的知识库城市，`POST /travel-planning/plans` 接收 `origin`、`destination`、`days`、`traveler_count`、`budget`；两个接口均要求登录。推荐服务读取知识库攻略，使用高德 MCP 核实景点，复用现有高德 Web 路线查询与网页地图。模型连接沿用主助手配置，仅本次推荐按天数扩大输出额度，不改变聊天配置。无日期时使用“第 N 天”，全部费用为估算；路线查询失败会保留文字行程并提示。
+
+城际交通分别展示航班与高铁建议，按城市间距离、接驳与预算提示适合的方式；同城游不推荐城际交通。未填写日期时不提供实时班次、余票或票价。Next.js 接口代理等待上限为 240 秒，覆盖后端 210 秒及前端 225 秒的生成等待时间，避免默认 30 秒代理提前中断。
+
+方案不写入聊天、订单或审批，不保存历史。收起侧栏后保留填写内容和生成结果；切换会话、退出或刷新页面会重置。高德配置与上方“路途规划”相同。
+
 ## 管理员后台
 
 管理员后台入口：`http://localhost:3001/admin`。管理员业务代码位于 `backend/app/admin`，首次启动使用统一 PostgreSQL 脚本初始化当前结构并注册现有工具、智能体和环境中的模型配置。使用已有账号登录；通过本地命令授权：
@@ -57,6 +89,10 @@
 完整管理接口与联调记录见 [docs/admin-integration.md](docs/admin-integration.md)。
 
 知识库文档上传后会自动解析、分块并同步至共享 Qdrant 集合 `knowledge_documents`（可用 `QDRANT_KNOWLEDGE_COLLECTION` 修改）。各城市通过文档元数据 `city` 和稳定的 `knowledge_id` 隔离，无需为每个城市创建集合，名称只用于展示。上传时填写城市，旧文档可在管理页面“保存城市并重建”，也支持重建整个知识库；删除文档和知识库会同步删除对应向量。已有数据库升级脚本为 `backend/app/migrations/002_knowledge_vectors.sql`。
+
+产品 Excel 在管理端确认入库后，会自动将本批已启用产品增量同步到对应航班、酒店或租车向量集合，更新及停用同步清理旧索引；预校验不调用向量服务。入库状态和向量同步状态分别展示，向量同步失败时保留已入库数据，可重导同一文件重试。既有批次需重导补索引，停用产品仍保持停用；详细规则见 [产品导入说明](docs/product-import.md)。
+
+在 `.env` 或 `.env.local` 中填写 `RERANK_API_KEY`、`RERANK_BASE_URL`、`RERANK_MODEL` 后，旅游知识库和系统 FAQ 会在候选召回后调用重排序模型。旅游知识库先扩大候选集并校验现行文档及城市，再返回重排后的 `top_k` 条；FAQ 保留关键词排序作为降级结果。千问的 `/compatible-mode/v1` 地址会自动转换为 `/compatible-api/v1/reranks`。返回结果保留原有 `score` 或 `similarity`，成功重排时增加 `rerank_score`；未完整配置、请求超时（10 秒）或响应异常时保留原排序。配置生效需重启后端，无需重建向量索引。
 
 ## 飞书审批配置
 
@@ -93,11 +129,11 @@ FEISHU_ENABLED=true
 
 ## 当前数据库约定
 
-运行时以 PostgreSQL 的 `travel` schema 为准，共 16 张业务表。统一初始化脚本为 `backend/app/migrations/init_postgresql.sql`；`admin/schema.sql` 不再创建旧版管理表。旧 SQLite 和历史迁移脚本仅供参考，不用于当前库初始化。
+运行时以 PostgreSQL 的 `travel` schema 为准，共 18 张业务表。统一初始化脚本为 `backend/app/migrations/init_postgresql.sql`；`admin/schema.sql` 不再创建旧版管理表。旧 SQLite 和历史迁移脚本仅供参考，不用于当前库初始化。
 
 - 用户：`password` 保存密码哈希，`status` 为 1 启用、2 禁用，`roles` 为 1 管理员、2 普通用户。新注册账号显式启用；数据库默认禁用保持不变。工具内部用户标识由用户编号派生，不再依赖用户表的乘机人字段。
 - 产品和订单金额：`products.price`、`orders.total_amount`、明细 `unit_price/total_amount` 均直接保存元。改价不覆盖已有订单的单价快照。
-- 订单：仅支持 `flight/hotel/car`，状态 1 待审批、2 预订中、3 已确认、4 已取消、5 失败。同一次审批重复执行复用请求标识；重新购买使用新的请求标识。
+- 订单：支持 `flight/train/hotel/car`，状态 1 待审批、2 预订中、3 已确认、4 已取消、5 失败。同一次审批重复执行复用请求标识；重新购买使用新的请求标识。
 - 本地航班订单确认不代表出票，真实票务状态以 `flight_orders.ticket_status` 为准；已出票订单需在实际出票渠道办理改签、退票。
 - 配置和知识库：`config_resources`、`knowledge_doc`、`knowledge_chunks`；运行与审计日志统一为 `operation_log`，审计快照存入 `details`。
 - 时间：统一使用 `created_time/updated_time/confirmed_time/cancelled_time/resolved_time`，服务起止时间保留 `service_start_at/service_end_at`。

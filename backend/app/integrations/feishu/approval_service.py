@@ -152,8 +152,26 @@ async def create_approval_instance(
         "approval_code": settings.FEISHU_APPROVAL_CODE,
         "user_id": settings.FEISHU_APPLICANT_USER_ID,
         "form": json.dumps(form, ensure_ascii=False),
-        "uuid": f"travel-action-{action_id}",
+        "uuid": f"travel-action-{action_id}" + (f"-{action['approval_revision']}" if action.get("approval_revision") else ""),
     }
+    definition = await request_feishu(
+        "GET", f"/open-apis/approval/v4/approvals/{settings.FEISHU_APPROVAL_CODE}",
+    )
+    for node in definition.get("node_list", []):
+        if not node.get("need_approver"):
+            continue
+        # 自选审批节点必须显式传入审批人，不能依赖空审批人自动通过。
+        approver = getattr(settings, "FEISHU_APPROVER_USER_ID", "")
+        field = "node_approver_user_id_list"
+        if not approver:
+            ranges = node.get("approver_chosen_range", [])
+            candidates = {user_id for item in ranges if item.get("approver_range_type") == 2
+                          for user_id in item.get("approver_range_ids", []) if user_id}
+            if len(candidates) != 1 or any(item.get("approver_range_type") != 2 for item in ranges):
+                raise FeishuApprovalError("自选审批节点缺少唯一审批人，请配置 FEISHU_APPROVER_USER_ID 后重试；本地操作仍待人工确认。")
+            approver = next(iter(candidates))
+            field = "node_approver_open_id_list"
+        body.setdefault(field, []).append({"key": node["node_id"], "value": [approver]})
     data = await request_feishu(
         "POST",
         "/open-apis/approval/v4/instances",

@@ -11,12 +11,12 @@ from psycopg.types.json import Jsonb
 
 AGENTS = {
     "primary_assistant": ("primary_assistant", "主助手", "primary", "primary_assistant_prompt", "primary_assistant_tools"),
-    "update_flight": ("flight_booking_assistant", "航班助手", "business", "flight_booking_prompt", "update_flight_tools"),
+    "update_flight": ("flight_booking_assistant", "交通助手", "business", "flight_booking_prompt", "update_flight_tools"),
     "book_hotel": ("hotel_booking_assistant", "酒店助手", "business", "hotel_booking_prompt", "book_hotel_tools"),
     "book_car_rental": ("car_rental_assistant", "租车助手", "business", "car_rental_prompt", "book_car_rental_tools"),
     "book_excursion": ("excursion_assistant", "行程助手", "business", "excursion_prompt", "book_excursion_tools"),
 }
-WRITE_TOOLS = {"book_flight", "update_ticket_to_new_flight", "cancel_ticket", "book_hotel", "update_hotel",
+WRITE_TOOLS = {"book_train", "update_train", "cancel_train", "book_flight", "update_ticket_to_new_flight", "cancel_ticket", "book_hotel", "update_hotel",
                "cancel_hotel", "book_car_rental", "update_car_rental", "cancel_car_rental", "book_excursion",
                "update_excursion", "cancel_excursion", "retry_order_booking"}
 
@@ -86,6 +86,9 @@ def seed_catalog():
                 updated_time=CURRENT_TIMESTAMP WHERE resource_type='tools' AND id='search_flights'
                 AND data->'agent_ids' ? 'agent-primary_assistant'""")
     upgrade_agent_architecture()
+    upgrade_meituan_travel(tools)
+    upgrade_local_hotel_quotes()
+    upgrade_rolling_hotels(tools)
     save_resource("settings", {"kind": "model", "name": "默认模型服务", "base_url": settings.OPENAI_BASE_URL or "https://api.openai.com/v1",
                   "model": settings.OPENAI_MODEL, "api_key": settings.OPENAI_API_KEY, "enabled": True},
                   resource_id="model-default", seed=True)
@@ -93,6 +96,66 @@ def seed_catalog():
                   "approval_code": settings.FEISHU_APPROVAL_CODE, "applicant_user_id": settings.FEISHU_APPLICANT_USER_ID,
                   "form_field_id": settings.FEISHU_FORM_FIELD_ID, "app_secret": settings.FEISHU_APP_SECRET,
                   "enabled": settings.FEISHU_ENABLED}, resource_id="feishu", seed=True)
+
+
+def upgrade_meituan_travel(tools):
+    """一次性补充新能力，不覆盖管理员模型、启停、自定义提示词及已有解绑。"""
+    additions = {'update_flight': ['search_trains', 'book_train', 'update_train', 'cancel_train', 'prepare_travel_booking'],
+                 'book_hotel': ['search_hotel_rooms', 'prepare_travel_booking']}
+    with get_connection() as conn:
+        for agent_id, names in additions.items():
+            resource_id = 'agent-' + agent_id
+            row = conn.execute("SELECT data FROM config_resources WHERE resource_type='agents' AND id=%s FOR UPDATE", (resource_id,)).fetchone()
+            if not row or row[0].get('meituan_travel_version') == 1:
+                continue
+            data = dict(row[0])
+            data['tool_ids'] = list(dict.fromkeys(data.get('tool_ids', []) + names))
+            data['meituan_travel_version'] = 1
+            if agent_id == 'update_flight' and data.get('name') == '航班助手':
+                data['name'] = '交通助手'
+            conn.execute('UPDATE config_resources SET data=%s,updated_time=CURRENT_TIMESTAMP WHERE id=%s', (Jsonb(data), resource_id))
+            for name in names:
+                conn.execute("""UPDATE config_resources SET data=jsonb_set(data,'{agent_ids}',
+                    (COALESCE(data->'agent_ids','[]'::jsonb)-%s)||%s::jsonb) WHERE resource_type='tools' AND id=%s""",
+                    (resource_id, Jsonb([resource_id]), name))
+        for name in ('search_flights', 'search_hotels', 'book_flight', 'book_hotel', 'update_ticket_to_new_flight', 'update_hotel'):
+            conn.execute("""UPDATE config_resources SET data=data||%s WHERE resource_type='tools' AND id=%s
+                AND NOT(data ? 'meituan_travel_version')""", (Jsonb({'input_schema': tool_schema(tools[name]), 'meituan_travel_version': 1}), name))
+
+
+def upgrade_local_hotel_quotes():
+    """一次性接回本地报价能力，保留管理员提示词、模型和后续解绑。"""
+    with get_connection() as conn:
+        row = conn.execute("""SELECT data FROM config_resources WHERE resource_type='agents'
+            AND id='agent-book_hotel' FOR UPDATE""").fetchone()
+        if not row or row[0].get('local_hotel_quotes_version') == 1:
+            return
+        data = dict(row[0])
+        data['tool_ids'] = list(dict.fromkeys(data.get('tool_ids', []) + ['search_local_hotels']))
+        data['local_hotel_quotes_version'] = 1
+        conn.execute("""UPDATE config_resources SET data=%s,updated_time=CURRENT_TIMESTAMP
+            WHERE resource_type='agents' AND id='agent-book_hotel'""", (Jsonb(data),))
+        conn.execute("""UPDATE config_resources SET data=jsonb_set(data,'{agent_ids}',
+            (COALESCE(data->'agent_ids','[]'::jsonb)-'agent-book_hotel')||'["agent-book_hotel"]'::jsonb)
+            WHERE resource_type='tools' AND id='search_local_hotels'""")
+
+
+def upgrade_rolling_hotels(tools):
+    """一次性更新酒店查询工具元数据，保留管理员启停、绑定和自定义说明。"""
+    with get_connection() as conn:
+        for name in ('search_hotels', 'search_hotel_rooms'):
+            row = conn.execute("SELECT data FROM config_resources WHERE resource_type='tools' AND id=%s FOR UPDATE",
+                               (name,)).fetchone()
+            if not row or row[0].get('rolling_hotel_version') == 1:
+                continue
+            data = dict(row[0])
+            description = data.get('description', '')
+            if (description.startswith('通过美团查询真实酒店') or
+                    description.startswith('根据搜索候选编号查看指定酒店')):
+                data['description'] = tools[name].description
+            data.update(input_schema=tool_schema(tools[name]), rolling_hotel_version=1)
+            conn.execute("UPDATE config_resources SET data=%s,updated_time=CURRENT_TIMESTAMP WHERE resource_type='tools' AND id=%s",
+                         (Jsonb(data), name))
 
 
 def upgrade_agent_architecture():

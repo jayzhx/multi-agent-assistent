@@ -16,9 +16,11 @@ settings = get_settings()
 def init_database() -> None:
     """执行 PostgreSQL 建表脚本。"""
     schema_sql = schema_path.read_text(encoding="utf-8")
+    travel_migration_sql = schema_path.with_name("003_meituan_travel.sql").read_text(encoding="utf-8")
     with get_connection() as conn:
         with conn.cursor() as cursor:
             cursor.execute(schema_sql, prepare=False)
+            cursor.execute(travel_migration_sql, prepare=False)
     checkpoint_saver()
     print("PostgreSQL 数据库结构初始化成功。")
 
@@ -35,10 +37,12 @@ def verify_database() -> bool:
         "flight_products",
         "hotel_products",
         "car_products",
+        "train_products",
         "orders",
         "flight_orders",
         "hotel_orders",
         "car_orders",
+        "train_orders",
         "pending_actions",
         "chat_history",
         "operation_log",

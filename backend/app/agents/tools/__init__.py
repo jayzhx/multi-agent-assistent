@@ -16,6 +16,7 @@ from .cars import (
 )
 from .hotels import (
     search_hotels,
+    search_local_hotels,
     book_hotel,
     update_hotel,
     cancel_hotel,
@@ -28,8 +29,12 @@ from .excursions import (
 )
 from .orders import fetch_order_detail, fetch_user_orders, retry_order_booking
 from .approvals import fetch_pending_action
+from .trains import search_trains, book_train, update_train, cancel_train
+from .travel import search_hotel_rooms, prepare_travel_booking
 
 __all__ = [
+    "search_trains", "book_train", "update_train", "cancel_train",
+    "search_hotel_rooms", "prepare_travel_booking",
     "search_knowledge",
     "lookup_policy",
     "search_faq",
@@ -43,6 +48,7 @@ __all__ = [
     "update_car_rental",
     "cancel_car_rental",
     "search_hotels",
+    "search_local_hotels",
     "book_hotel",
     "update_hotel",
     "cancel_hotel",

@@ -15,6 +15,8 @@ class State(TypedDict):
     user_info: str
     guardrail_blocked: bool
     knowledge_search_count: int
+    travel_searches: dict
+    booking_drafts: dict
     dialog_state: Annotated[
         list[
             Literal[

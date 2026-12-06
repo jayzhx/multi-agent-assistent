@@ -2,7 +2,7 @@ import asyncio
 import json
 import unittest
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -30,16 +30,20 @@ with patch("qdrant_client.QdrantClient.get_collections") as get_collections:
     from backend.app.core.auth_manager import create_auth_token, create_user
     from backend.app.db.user_data_manager import (
         attach_external_approval,
+        get_pending_action,
         set_pending_action,
         sync_session_identity,
     )
+    from backend.app.api import main as web_main
     from backend.app.api.main import app
     from backend.app.integrations.feishu.event_service import apply_feishu_status
     from backend.app.integrations.feishu.long_connection import build_event_handler
-    from backend.app.agents.tools.cars import cars_vectordb, search_car_rentals
+    from backend.app.agents.tools.cars import book_car_rental, cars_vectordb, search_car_rentals
     from backend.app.agents.tools.excursions import search_trip_recommendations
-    from backend.app.agents.tools.flights import flights_vectordb, search_flights
-    from backend.app.agents.tools.hotels import hotels_vectordb, search_hotels
+    # 这些回归覆盖旧本地目录的过滤与导入，实时美团工具由独立用例验证。
+    from backend.app.agents.tools.flights import flights_vectordb, search_local_flights as search_flights
+    from backend.app.agents.tools.hotels import book_hotel, hotels_vectordb, search_local_hotels as search_hotels
+    from backend.app.integrations.feishu.approval_summary import build_approval_details
 
 
 def tearDownModule():
@@ -220,14 +224,83 @@ class OrderFlowRegressionTests(unittest.IsolatedAsyncioTestCase):
         return await self.process_decision(self.users[0], "approve")
 
     async def test_approve_creates_hotel_order(self):
-        result = await self.approve_tool("book_hotel", {"hotel_id": self.hotel_id})
+        result = await self.approve_tool("book_hotel", {
+            "hotel_id": self.hotel_id,
+            "checkin_date": "2026-12-12",
+            "checkout_date": "2026-12-14",
+        })
         order = list_user_orders(self.users[0]["id"])[0]
+        detail = get_order_detail(self.users[0]["id"], order["id"])["detail"]
 
         self.assertIn("酒店订单创建成功", result)
         self.assertEqual(order["order_type"], "hotel")
-        self.assertIsNotNone(get_order_detail(self.users[0]["id"], order["id"])["detail"])
+        self.assertEqual(detail["checkin_date"], "2026-12-12")
+        self.assertEqual(detail["checkout_date"], "2026-12-14")
+        self.assertEqual(order["total_amount"], 798)
+
+    async def test_local_quote_can_be_selected_and_approved_into_a_hotel_order(self):
+        query = {
+            "query": "深圳宝安区酒店", "location": "宝安区", "hotel_name": "测试hotel",
+            "checkin_date": "2026-12-10", "checkout_date": "2026-12-12",
+            "room_count": 2, "adult_count": 2,
+        }
+        quotes = search_hotels.invoke(query)
+        quote = next(item for item in quotes if item["id"] == self.hotel_id)
+        self.assertEqual(quote["total_amount"], "1596.00")
+        args = {key: quote[key] for key in (
+            "checkin_date", "checkout_date", "room_count", "adult_count", "child_count")}
+        args.update(hotel_id=quote["id"], guest_names=["张三", "李四"])
+        approval = build_approval_details({"tool_calls": [{"name": "book_hotel", "args": args}]})[0]
+        fields = {field["label"]: field["value"] for field in approval["fields"]}
+        self.assertEqual(fields["预计金额"], "人民币 1596.00 元")
+        self.assertEqual(fields["房间数"], "2")
+        self.assertIn("模拟", fields["订单性质"])
+        self.assertEqual(approval["editable_dates"]["unit_price"], 798)
+        self.assertEqual(list_user_orders(self.users[0]["id"]), [])
+        result = await self.approve_tool("book_hotel", args)
+        order = list_user_orders(self.users[0]["id"])[0]
+        detail = get_order_detail(self.users[0]["id"], order["id"])["detail"]
+        self.assertIn("酒店订单创建成功", result)
+        self.assertEqual(order["total_amount"], 1596)
+        self.assertEqual(detail["hotel_product_id"], quote["id"])
+        self.assertEqual(detail["checkin_date"], "2026-12-10")
+        self.assertEqual(detail["checkout_date"], "2026-12-12")
+        self.assertNotIn(self.hotel_id, [item["id"] for item in search_hotels.invoke(query)])
+        following = search_hotels.invoke({**query, "checkin_date": "2026-12-12", "checkout_date": "2026-12-14"})
+        self.assertIn(self.hotel_id, [item["id"] for item in following])
+
+    def test_hotel_approval_uses_requested_dates_instead_of_product_defaults(self):
+        with get_connection() as conn:
+            conn.execute("UPDATE hotel_products SET checkin_date='2026-12-05', checkout_date='2026-12-06' WHERE product_id=%s",
+                         (self.hotel_id,))
+        detail = build_approval_details({"tool_calls": [{
+            "name": "book_hotel", "args": {
+                "hotel_id": self.hotel_id,
+                "checkin_date": "2026-12-12",
+                "checkout_date": "2026-12-14",
+            },
+        }]})[0]
+        fields = {field["label"]: field["value"] for field in detail["fields"]}
+
+        self.assertEqual(fields["入住"], "2026-12-12")
+        self.assertEqual(fields["退房"], "2026-12-14")
+        self.assertEqual(fields["住宿"], "2晚")
+        self.assertEqual(fields["预计金额"], "人民币 798.00 元")
+
+    async def test_hotel_booking_requires_both_dates_before_creating_order(self):
+        for dates in ({}, {"checkin_date": "2026-12-12"}, {"checkout_date": "2026-12-14"}):
+            with self.subTest(dates=dates), self.assertRaises(ValueError):
+                await book_hotel.ainvoke({"hotel_id": self.hotel_id, **dates},
+                                        config={"configurable": self.build_session(self.users[0])["config"]})
+        self.assertEqual(list_user_orders(self.users[0]["id"]), [])
 
     async def test_feishu_long_connection_approval_creates_hotel_order(self):
+        self.enterContext(patch(
+            "backend.app.integrations.feishu.event_service.get_approval_instance",
+            new=AsyncMock(return_value={"status": "APPROVED", "timeline": [
+                {"type": "PASS", "open_id": "human-approver", "task_id": "approval-task"},
+            ]}),
+        ))
         session_data = self.build_session(self.users[0])
         sync_session_identity(
             session_data["session_id"],
@@ -240,7 +313,8 @@ class OrderFlowRegressionTests(unittest.IsolatedAsyncioTestCase):
                 "tool_calls": [{
                     "id": "call-feishu-book-hotel",
                     "name": "book_hotel",
-                    "args": {"hotel_id": self.hotel_id},
+                    "args": {"hotel_id": self.hotel_id,
+                             "checkin_date": "2026-12-12", "checkout_date": "2026-12-14"},
                 }],
             },
         )
@@ -283,12 +357,186 @@ class OrderFlowRegressionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(approval_state, ("approved", "APPROVED"))
 
     async def test_approve_creates_car_order(self):
-        result = await self.approve_tool("book_car_rental", {"rental_id": self.car_id})
+        args = {"rental_id": self.car_id, "start_date": "2026-12-12", "end_date": "2026-12-15"}
+        approval = build_approval_details({"tool_calls": [{"name": "book_car_rental", "args": args}]})[0]
+        fields = {field["label"]: field["value"] for field in approval["fields"]}
+        self.assertEqual(fields["取车"], "2026-12-12")
+        self.assertEqual(fields["还车"], "2026-12-15")
+        self.assertEqual(fields["租期"], "3天")
+        self.assertEqual(fields["预计金额"], "人民币 897.00 元")
+
+        result = await self.approve_tool("book_car_rental", args)
         order = list_user_orders(self.users[0]["id"])[0]
+        detail = get_order_detail(self.users[0]["id"], order["id"])["detail"]
 
         self.assertIn("租车订单创建成功", result)
         self.assertEqual(order["order_type"], "car")
-        self.assertIsNotNone(get_order_detail(self.users[0]["id"], order["id"])["detail"])
+        self.assertEqual(detail["pickup_at"][:10], "2026-12-12")
+        self.assertEqual(detail["return_at"][:10], "2026-12-15")
+        self.assertEqual(detail["day_counts"], 3)
+        self.assertEqual(order["total_amount"], 897)
+
+    async def test_car_booking_requires_both_dates_before_creating_order(self):
+        for dates in ({}, {"start_date": "2026-12-12"}, {"end_date": "2026-12-15"}):
+            with self.subTest(dates=dates), self.assertRaises(ValueError):
+                await book_car_rental.ainvoke({"rental_id": self.car_id, **dates},
+                                             config={"configurable": self.build_session(self.users[0])["config"]})
+        self.assertEqual(list_user_orders(self.users[0]["id"]), [])
+
+    async def test_booking_date_update_changes_pending_args_and_reissues_feishu_approval(self):
+        session = self.build_session(self.users[0])
+        session_id = session["session_id"]
+        sync_session_identity(session_id, self.users[0], session["config"])
+        action_id = set_pending_action(session_id, {
+            "tool_calls": [{"id": "edit-hotel", "name": "book_hotel", "args": {
+                "hotel_id": self.hotel_id,
+                "checkin_date": "2026-12-12",
+                "checkout_date": "2026-12-13",
+            }}],
+            "request_id": "original-request",
+        })
+        with get_connection() as conn:
+            conn.execute("""UPDATE pending_actions SET provider='feishu', external_instance_code='old-instance',
+                         external_status='PENDING' WHERE id=%s""", (action_id,))
+        with TestClient(app) as client, \
+             patch.object(web_main, "cancel_approval_instance", new=AsyncMock()) as cancel, \
+             patch.object(web_main, "create_approval_instance", new=AsyncMock(return_value="new-instance")) as create:
+            client.cookies.set("auth_token", create_auth_token(self.users[0]["id"]))
+            client.cookies.set("session_id", session_id)
+            response = client.post("/pending-action/booking-dates", json={
+                "start_date": "2026-12-12", "end_date": "2026-12-14",
+            })
+            updated = client.get("/pending-action").json()["pending_action"]
+
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(updated["tool_calls"][0]["args"]["checkin_date"], "2026-12-12")
+        self.assertEqual(updated["tool_calls"][0]["args"]["checkout_date"], "2026-12-14")
+        cancel.assert_awaited_once_with("old-instance", web_main.get_settings().FEISHU_APPLICANT_USER_ID)
+        create.assert_awaited_once()
+        self.assertNotEqual(create.await_args.args[1]["request_id"], "original-request")
+        self.assertEqual(create.await_args.args[1]["approval_revision"], 1)
+
+    async def test_invalid_booking_date_update_preserves_pending_action(self):
+        session = self.build_session(self.users[0])
+        session_id = session["session_id"]
+        sync_session_identity(session_id, self.users[0], session["config"])
+        set_pending_action(session_id, {"tool_calls": [{"id": "edit-car", "name": "book_car_rental", "args": {
+            "rental_id": self.car_id,
+            "start_date": "2026-12-12",
+            "end_date": "2026-12-13",
+        }}]})
+        with TestClient(app) as client:
+            client.cookies.set("auth_token", create_auth_token(self.users[0]["id"]))
+            client.cookies.set("session_id", session_id)
+            response = client.post("/pending-action/booking-dates", json={
+                "start_date": "2026-12-14", "end_date": "2026-12-12",
+            })
+
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(get_pending_action(session_id)["tool_calls"][0]["args"]["end_date"], "2026-12-13")
+
+    async def test_car_date_edit_is_used_by_approved_order(self):
+        session = self.build_session(self.users[0])
+        sync_session_identity(session["session_id"], self.users[0], session["config"])
+        set_pending_action(session["session_id"], {"tool_calls": [{
+            "id": "edit-car-order", "name": "book_car_rental", "args": {
+                "rental_id": self.car_id, "start_date": "2026-12-12", "end_date": "2026-12-13",
+            },
+        }]})
+        with TestClient(app) as client:
+            client.cookies.set("auth_token", create_auth_token(self.users[0]["id"]))
+            client.cookies.set("session_id", session["session_id"])
+            edited = client.post("/pending-action/booking-dates", json={
+                "start_date": "2026-12-12", "end_date": "2026-12-15",
+            })
+            self.assertEqual(edited.status_code, 200, edited.text)
+            detail = edited.json()["pending_action"]["approval_details"][0]
+            self.assertEqual(detail["editable_dates"]["unit_price"], 299)
+            self.assertIn({"label": "预计金额", "value": "人民币 897.00 元"}, detail["fields"])
+            self.assertEqual(list_user_orders(self.users[0]["id"]), [])
+            approved = client.post("/approve-action")
+        self.assertIn("订单创建成功", approved.json()["response"])
+        order = list_user_orders(self.users[0]["id"])[0]
+        saved = get_order_detail(self.users[0]["id"], order["id"])["detail"]
+        self.assertEqual(saved["pickup_at"][:10], "2026-12-12")
+        self.assertEqual(saved["return_at"][:10], "2026-12-15")
+        self.assertEqual(saved["day_counts"], 3)
+        self.assertEqual(order["total_amount"], 897)
+
+    async def test_flight_approval_dates_remain_fixed(self):
+        session = self.build_session(self.users[0])
+        sync_session_identity(session["session_id"], self.users[0], session["config"])
+        set_pending_action(session["session_id"], {"tool_calls": [{
+            "id": "fixed-flight", "name": "book_flight", "args": {"flight_id": self.flight_id},
+        }]})
+        with TestClient(app) as client:
+            client.cookies.set("auth_token", create_auth_token(self.users[0]["id"]))
+            client.cookies.set("session_id", session["session_id"])
+            current = client.get("/pending-action").json()["pending_action"]
+            self.assertNotIn("editable_dates", current["approval_details"][0])
+            response = client.post("/pending-action/booking-dates", json={
+                "start_date": "2026-12-12", "end_date": "2026-12-14",
+            })
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(get_pending_action(session["session_id"])["tool_calls"], current["tool_calls"])
+
+    async def test_booking_date_edit_rejects_stale_request_and_reports_feishu_failure(self):
+        session = self.build_session(self.users[0])
+        sync_session_identity(session["session_id"], self.users[0], session["config"])
+        set_pending_action(session["session_id"], {"request_id": "current-request", "tool_calls": [{
+            "id": "edit-failure", "name": "book_hotel", "args": {
+                "hotel_id": self.hotel_id, "checkin_date": "2026-12-12", "checkout_date": "2026-12-13",
+            },
+        }]})
+        with TestClient(app) as client, patch.object(web_main, "create_approval_instance", new=AsyncMock(
+            side_effect=web_main.FeishuApprovalError("审批服务暂不可用"),
+        )) as create:
+            client.cookies.set("auth_token", create_auth_token(self.users[0]["id"]))
+            client.cookies.set("session_id", session["session_id"])
+            stale = client.post("/pending-action/booking-dates", json={
+                "start_date": "2026-12-12", "end_date": "2026-12-14", "request_id": "old-request",
+            })
+            self.assertEqual(stale.status_code, 409)
+            create.assert_not_awaited()
+            response = client.post("/pending-action/booking-dates", json={
+                "start_date": "2026-12-12", "end_date": "2026-12-14", "request_id": "current-request",
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("审批服务暂不可用", response.json()["warning"])
+        self.assertEqual(get_pending_action(session["session_id"])["tool_calls"][0]["args"]["checkout_date"], "2026-12-14")
+
+    async def test_flight_search_approval_and_order_preserve_requested_china_date(self):
+        with get_connection() as conn:
+            conn.execute("""UPDATE flight_products SET scheduled_departure='2026-12-12 01:30:00+08',
+                            scheduled_arrival='2026-12-12 04:30:00+08' WHERE product_id=%s""", (self.flight_id,))
+            conn.execute("""UPDATE flight_products SET departure_airport='SZX', arrival_airport='PEK',
+                            scheduled_departure='2026-12-13 01:30:00+08',
+                            scheduled_arrival='2026-12-13 04:30:00+08' WHERE product_id=%s""", (self.other_flight_id,))
+        with patch.object(flights_vectordb, "search", return_value=[
+            SimpleNamespace(payload={"product_id": self.other_flight_id, "content": "次日同航线"}, score=0.95),
+            SimpleNamespace(payload={"product_id": self.flight_id, "content": "指定日期航班"}, score=0.9),
+        ]):
+            for start_time, end_time in (
+                ("2026-12-12T00:00:00", "2026-12-12T23:59:59"),
+                ("2026-12-12T00:00:00+08:00", "2026-12-12T23:59:59+08:00"),
+            ):
+                with self.subTest(start_time=start_time):
+                    flights = search_flights.invoke({"query": "12月12日深圳到北京", "departure": "SZX", "arrival": "PEK",
+                                                     "start_time": start_time, "end_time": end_time})
+                    self.assertEqual([flight["flight_id"] for flight in flights], [self.flight_id])
+
+        args = {"flight_id": self.flight_id}
+        approval = build_approval_details({"tool_calls": [{"name": "book_flight", "args": args}]})[0]
+        fields = {field["label"]: field["value"] for field in approval["fields"]}
+        self.assertEqual(fields["起飞"], "2026-12-12 01:30")
+        self.assertEqual(fields["到达"], "2026-12-12 04:30")
+
+        await self.approve_tool("book_flight", args)
+        order = list_user_orders(self.users[0]["id"])[0]
+        detail = get_order_detail(self.users[0]["id"], order["id"])["detail"]
+        self.assertEqual(datetime.fromisoformat(detail["departure_at"]), datetime(2026, 12, 11, 17, 30, tzinfo=timezone.utc))
+        self.assertEqual(datetime.fromisoformat(detail["arrival_at"]), datetime(2026, 12, 11, 20, 30, tzinfo=timezone.utc))
+        self.assertEqual(order["total_amount"], 599)
 
     async def test_trip_booking_is_not_supported(self):
         with self.assertRaisesRegex(ValueError, "暂不支持"):
