@@ -7,7 +7,7 @@ import { restoreTheme } from "../lib/theme";
 
 export const metadata: Metadata = {
   title: "行序 · 出行服务",
-  description: "查询航班、酒店与租车，管理出行订单。",
+  description: "查询航班、高铁火车、酒店与租车，管理出行订单。",
   icons: { icon: "/brand-mark.png" },
 };
 

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight, CarFront, CheckCheck, Hotel, MessageSquare, Plane, Ticket } from "lucide-react";
-import { PageHeader } from "../../components/ui";
 import "./home.css";
 
 export const metadata: Metadata = { title: "首页 · 行序" };
@@ -14,18 +13,17 @@ const services = [
 
 const shortcuts = [
   { href: "/actions", title: "审批操作", description: "核对当前会话的预订、取消与变更申请，确认后再执行。", icon: CheckCheck, tone: "teal" },
-  { href: "/orders", title: "我的订单", description: "查看航班、酒店与租车订单，跟进出行安排和订单状态。", icon: Ticket, tone: "cyan" },
+  { href: "/orders", title: "我的订单", description: "查看航班、高铁火车、酒店与租车订单，跟进出行安排和订单状态。", icon: Ticket, tone: "cyan" },
 ];
 
 export default function HomePage() {
   return (
     <div className="content-page workspace-home">
-      <PageHeader title="首页" description="查询出行信息，确认审批操作，随时查看你的订单。" />
       <section className="home-travel" aria-labelledby="home-travel-title">
         <div className="home-travel-copy">
           <span className="home-icon"><MessageSquare size={24} aria-hidden="true" /></span>
           <h2 id="home-travel-title">你的下一站，从这里开始</h2>
-          <p>告诉出行助手你的目的地和日期，一起安排航班、酒店与租车。</p>
+          <p>告诉出行助手你的目的地和日期，一起安排航班、高铁火车、酒店与租车。</p>
           <Link className="button primary" href="/travel">进入出行服务<ArrowRight size={17} aria-hidden="true" /></Link>
         </div>
         <div className="home-services" aria-label="出行服务内容">

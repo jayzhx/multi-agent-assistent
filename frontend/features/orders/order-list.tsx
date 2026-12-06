@@ -11,14 +11,14 @@ import {
   RefreshCw,
   Search,
   Ticket,
+  TrainFront,
 } from "lucide-react";
 import { api, errorMessage } from "../../lib/api";
-import { dateTime, money, orderTypeLabels } from "../../lib/format";
+import { dateTime, money, orderSourceLabel, orderTypeLabels } from "../../lib/format";
 import type { OrderListPayload } from "../../lib/types";
 import {
   EmptyState,
   Notice,
-  PageHeader,
   Pagination,
   Spinner,
   StatusBadge,
@@ -26,6 +26,7 @@ import {
 
 export const serviceIcons = {
   flight: Plane,
+  train: TrainFront,
   hotel: Hotel,
   car: CarFront,
 };
@@ -78,19 +79,6 @@ export function OrderList() {
   }
   return (
     <div className="content-page">
-      <PageHeader
-        title="我的订单"
-        actions={
-          <button
-            className="button secondary"
-            disabled={loading}
-            onClick={() => setRevision((value) => value + 1)}
-          >
-            <RefreshCw size={17} aria-hidden="true" />
-            刷新订单
-          </button>
-        }
-      />
       <section className="panel order-list-panel">
         <div className="toolbar order-toolbar">
           <div className="filter-fields">
@@ -127,6 +115,14 @@ export function OrderList() {
             <Search size={15} aria-hidden="true" />
             仅显示当前账号的订单
           </span>
+          <button
+            className="button secondary"
+            disabled={loading}
+            onClick={() => setRevision((value) => value + 1)}
+          >
+            <RefreshCw size={17} aria-hidden="true" />
+            刷新订单
+          </button>
         </div>
         {error ? (
           <div className="inset">
@@ -171,6 +167,7 @@ export function OrderList() {
                           {orderTypeLabels[order.order_type] ?? "出行订单"}
                         </strong>
                         <span>{order.order_no}</span>
+                        {order.booking_snapshot && <small>{orderSourceLabel(order.booking_snapshot)}</small>}
                         <small>创建于 {dateTime(order.created_time)}</small>
                       </div>
                     </div>

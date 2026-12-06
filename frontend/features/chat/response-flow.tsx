@@ -4,9 +4,11 @@ import { Brain, Check, ChevronDown, Circle, LoaderCircle, ShieldCheck, TriangleA
 import type { FlowStep } from "../../lib/types";
 
 export function ResponseFlow({ steps, streaming, failed }: { steps: FlowStep[]; streaming?: boolean; failed?: boolean }) {
-  const active = [...steps].reverse().find((step) => step.status === "running");
-  const waiting = steps.find((step) => step.status === "waiting");
-  const summary = failed ? "连接中断，请核对处理结果" : waiting ? waiting.title : streaming ? active?.title || "正在整理回复…" : `已完成 ${steps.length} 个处理步骤`;
+  // 同名步骤只展示一次，保留首次位置并使用最近一次调用的状态。
+  const displaySteps = [...new Map(steps.map((step) => [step.title, step])).values()];
+  const active = [...displaySteps].reverse().find((step) => step.status === "running");
+  const waiting = displaySteps.find((step) => step.status === "waiting");
+  const summary = failed ? "连接中断，请核对处理结果" : waiting ? waiting.title : streaming ? active?.title || "正在整理回复…" : `已完成 ${displaySteps.length} 个处理步骤`;
   return (
     <details className="response-flow">
       <summary>
@@ -18,10 +20,10 @@ export function ResponseFlow({ steps, streaming, failed }: { steps: FlowStep[]; 
       </summary>
       <div className="flow-body">
         <p className="flow-caption">本轮处理进度与服务调用摘要</p>
-        {steps.length ? <ol className="flow-steps">
-          {steps.map((step) => {
+        {displaySteps.length ? <ol className="flow-steps">
+          {displaySteps.map((step) => {
             const Icon = step.status === "failed" ? TriangleAlert : step.status === "waiting" ? ShieldCheck : step.status === "completed" ? Check : Circle;
-            return <li key={step.id} className={`flow-step ${step.status}`}>
+            return <li key={step.title} className={`flow-step ${step.status}`}>
               <span className="flow-step-icon"><Icon size={13} aria-hidden="true" /></span>
               <span>{step.title}</span>
               <small>{step.status === "failed" ? "结果待核对" : step.status === "waiting" ? "待确认" : step.status === "completed" ? "已完成" : "进行中"}</small>

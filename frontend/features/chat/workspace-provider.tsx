@@ -12,6 +12,8 @@ import {
 import { useAuth } from "../auth/auth-provider";
 import { api, errorMessage, streamChat } from "../../lib/api";
 import type {
+  BookingAction,
+  BookingDraft,
   ChatSession,
   FlowStep,
   HistoryItem,
@@ -20,6 +22,7 @@ import type {
   PendingAction,
   PendingPayload,
   SessionPayload,
+  TravelResultSet,
 } from "../../lib/types";
 
 export type Message = {
@@ -28,6 +31,8 @@ export type Message = {
   failed?: boolean;
   streaming?: boolean;
   steps?: FlowStep[];
+  result_sets?: TravelResultSet[];
+  booking_drafts?: BookingDraft[];
 };
 type WorkspaceValue = {
   sessionId: string;
@@ -46,8 +51,9 @@ type WorkspaceValue = {
   refresh: (clearError?: boolean) => Promise<void>;
   newSession: () => Promise<void>;
   activate: (id: string) => Promise<void>;
-  send: (message: string) => Promise<boolean>;
+  send: (message: string, action?: BookingAction) => Promise<boolean>;
   decide: (decision: "approve" | "reject") => Promise<void>;
+  updateBookingDates: (toolIndex: number, startDate: string, endDate: string) => Promise<void>;
   requestOrder: (
     orderId: number,
     kind: "cancel" | "update" | "retry",
@@ -63,7 +69,10 @@ function buildMessages(history: HistoryItem[]): Message[] {
         .replace("[User approved action]", "我已批准操作")
         .replace("[User rejected action]", "我已拒绝操作"),
     },
-    { role: "assistant" as const, content: item.ai_response, steps: item.steps },
+    {
+      role: "assistant" as const, content: item.ai_response, steps: item.steps,
+      result_sets: item.result_sets, booking_drafts: item.booking_drafts,
+    },
   ]);
 }
 
@@ -203,8 +212,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  async function send(message: string) {
-    if (locked.current || !message.trim() || !sessionId) return false;
+  async function send(message: string, action?: BookingAction) {
+    if (locked.current || !message.trim() || !sessionId || (action && (pending || !pendingReady))) return false;
+    if (action?.type === "submit") {
+      if (!approvalsEnabled) return false;
+      setPendingReady(false);
+    }
     locked.current = true;
     setBusy(true);
     setSending(true);
@@ -234,10 +247,20 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
             else steps[index] = event;
             return { ...reply, steps };
           });
+        } else if (event.type === "travel_results") {
+          updateReply((reply) => ({
+            ...reply,
+            result_sets: [...(reply.result_sets ?? []).filter((result) => result.search_id !== event.result_set.search_id), event.result_set],
+          }));
+        } else if (event.type === "booking_draft") {
+          updateReply((reply) => ({
+            ...reply,
+            booking_drafts: [...(reply.booking_drafts ?? []).filter((draft) => draft.draft_id !== event.draft.draft_id), event.draft],
+          }));
         } else if (event.type === "done") {
           updateReply((reply) => ({ ...reply, content: event.response, streaming: false }));
         }
-      });
+      }, action);
       succeeded = true;
       uncertainMessage.current = false;
     } catch (error) {
@@ -256,7 +279,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       locked.current = false;
       setBusy(false);
       setSending(false);
-      if (succeeded) await refresh();
+      if (succeeded || action?.type === "submit") await refresh();
     }
     return succeeded;
   }
@@ -276,6 +299,33 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       if (typeof data.response !== "string")
         throw new Error("未获得有效处理反馈，请刷新后核对状态。");
       setResult(data.response);
+    } catch (error) {
+      setError(errorMessage(error));
+    } finally {
+      locked.current = false;
+      setBusy(false);
+      await refresh();
+    }
+  }
+
+  async function updateBookingDates(toolIndex: number, startDate: string, endDate: string) {
+    if (locked.current || !pending) return;
+    locked.current = true;
+    setBusy(true);
+    setError("");
+    setResult("");
+    generation.current += 1;
+    try {
+      const data = await api<{ pending_action: PendingAction; feishu_instance_code: string | null; warning?: string | null }>(
+        "/pending-action/booking-dates",
+        { method: "POST", body: JSON.stringify({ tool_index: toolIndex, start_date: startDate, end_date: endDate, request_id: pending.request_id }) },
+      );
+      setPending(data.pending_action);
+      setPendingReady(true);
+      setResult(data.warning || (data.feishu_instance_code
+        ? "日期和金额已更新，新的飞书审批已提交。"
+        : "日期和金额已更新，请核对后批准。"),
+      );
     } catch (error) {
       setError(errorMessage(error));
     } finally {
@@ -349,6 +399,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         activate: switchSession,
         send,
         decide,
+        updateBookingDates,
         requestOrder,
       }}
     >

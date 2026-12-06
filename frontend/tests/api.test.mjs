@@ -198,3 +198,25 @@ test("慢执行记录读取不会阻塞退出请求", async () => {
     await Promise.all([logs, logout]);
   } finally { finishLog?.(); globalThis.fetch = originalFetch; }
 });
+
+test("修改待审批日期的写请求按会话顺序执行", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  let finishPending;
+  try {
+    globalThis.fetch = async (url) => {
+      requests.push(url);
+      if (url === "/api/pending-action/booking-dates")
+        await new Promise((resolve) => { finishPending = resolve; });
+      return Response.json({ success: true });
+    };
+    const update = api("/pending-action/booking-dates", { method: "POST", body: "{}" });
+    await new Promise((resolve) => setImmediate(resolve));
+    const switchSession = api("/sessions/next/activate", { method: "POST" });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(requests, ["/api/pending-action/booking-dates"]);
+    finishPending();
+    await Promise.all([update, switchSession]);
+    assert.deepEqual(requests, ["/api/pending-action/booking-dates", "/api/sessions/next/activate"]);
+  } finally { finishPending?.(); globalThis.fetch = originalFetch; }
+});

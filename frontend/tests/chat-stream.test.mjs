@@ -20,6 +20,7 @@ test("中文跨字节分片仍按顺序输出流程和正文，不等待连接�
     globalThis.fetch = async (url, options) => {
       assert.equal(url, "/api/chat/stream");
       assert.equal(options.credentials, "include");
+      assert.deepEqual(JSON.parse(options.body), { message: "查询航班" });
       return streamResponse(': keep-alive\r\n\r\ndata: {"type":"step","id":"1","title":"查询航班","status":"running"}\r\n\r\ndata: {"type":"delta","content":"你好"}\n\ndata: {"type":"done","response":"你好"}\n\n');
     };
     const events = [];
@@ -41,6 +42,55 @@ test("流提前结束或返回错误时保留失败状态，不能当作回答�
     await assert.rejects(client.streamChat("查询", () => {}), /处理失败/);
     globalThis.fetch = async () => Response.json({ detail: "请先登录" }, { status: 401 });
     await assert.rejects(client.streamChat("查询", () => {}), (error) => error.status === 401);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("预订操作原样发送，流式查询结果和草稿事件完整保留", async () => {
+  const originalFetch = globalThis.fetch;
+  const action = { type: "update_draft", draft_id: "draft-1", revision: 2, details: { passengers: ["张三", "李四"] } };
+  const expires_at = "2026-12-06T12:00:00+08:00";
+  const candidate = {
+    candidate_id: "train-1", product_type: "train", title: "G1", source_url: "https://example.com/train",
+    raw_price: "100 元", price: "100.00", price_basis: "per_person", bookable: true,
+    blocking_reasons: [], details: { train_no: "G1" },
+  };
+  const result_set = {
+    search_id: "search-1", product_type: "train", source: "meituan", queried_at: "2026-12-06T11:00:00+08:00",
+    expires_at, raw_text: "", query: {}, candidates: [candidate],
+  };
+  const draft = {
+    draft_id: "draft-1", revision: 3, product_type: "train", product_id: 12, search_id: "search-1",
+    candidate_id: "train-1", title: "G1", details: action.details, missing_fields: [], ready: true,
+    total_amount: "200.00", source_url: candidate.source_url, expires_at,
+  };
+  const events = [{ type: "travel_results", result_set }, { type: "booking_draft", draft }, { type: "done", response: "请核对报价" }];
+  try {
+    globalThis.fetch = async (_url, options) => {
+      assert.deepEqual(JSON.parse(options.body), { message: "保存预订信息", booking_action: action });
+      return streamResponse(events.map(event => "data: " + JSON.stringify(event) + "\n\n").join(""), 7);
+    };
+    const received = [];
+    await client.streamChat("保存预订信息", event => received.push(event), action);
+    assert.deepEqual(received, events);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("无效的结构化事件不传入渲染层", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    for (const event of [
+      { type: "travel_results", result_set: { search_id: "search-1", candidates: null } },
+      { type: "booking_draft", draft: { draft_id: "draft-1", revision: "2" } },
+    ]) {
+      globalThis.fetch = async () => streamResponse("data: " + JSON.stringify(event) + "\n\n");
+      const received = [];
+      await assert.rejects(client.streamChat("查询", value => received.push(value)), /格式异常/);
+      assert.deepEqual(received, []);
+    }
   } finally {
     globalThis.fetch = originalFetch;
   }

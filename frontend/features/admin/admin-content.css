@@ -597,6 +597,10 @@
   padding-top: 14px;
 }
 
+.product-import-page .admin-table .admin-cell-number {
+  text-align: left;
+}
+
 .product-import-page input[type="file"] {
   min-height: 110px;
   padding: 30px 20px;

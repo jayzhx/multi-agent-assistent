@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Dialog, StatusBadge } from "../../components/ui";
 import { api } from "../../lib/api";
-import { dateTime, money, orderDetailRows } from "../../lib/format";
+import { orderUpdateBody } from "../../lib/booking";
+import { dateTime, money, orderDetailRows, orderTypeLabels } from "../../lib/format";
+import type { OrderType } from "../../lib/types";
 import { AdminDrawer, AdminTabs, Panel } from "./admin-ui";
 import { useAdminCanLeave } from "./admin-shell";
 import { AdminForm, DataTable, JsonDetail, ListPanel, activeOptions, dateFilters, keywordFilter, save,
@@ -58,6 +60,7 @@ function KnowledgeDocuments({ knowledgeId, onChanged, onBusyChange, onCountsChan
     const file = form.get("file") as File;
     const city = String(form.get("city") ?? "").trim();
     await action.run(async () => {
+      if (!city) throw new Error("请填写所属城市。");
       if (!file.size || file.size > 20 * 1024 * 1024) throw new Error("文件不能为空，且不能超过 20 MB。");
       const result = await api<{ item: AdminItem }>(`/admin/knowledge/${knowledgeId}/documents?filename=${encodeURIComponent(file.name)}&city=${encodeURIComponent(city)}`,
         { method: "POST", body: file, headers: { "Content-Type": "application/octet-stream" } });
@@ -69,9 +72,9 @@ function KnowledgeDocuments({ knowledgeId, onChanged, onBusyChange, onCountsChan
   return <div className="stack">
     <form className="stack" ref={formRef} onSubmit={upload} aria-label="上传文档">
       <label className="field">本地文档<input type="file" name="file" accept=".md,.txt,.pdf,.docx" required /></label>
-      <label className="field">所属城市<input type="text" name="city" maxLength={100} placeholder="例如：上海；可选" /></label>
+      <label className="field">所属城市（必填）<input type="text" name="city" maxLength={100} placeholder="例如：上海" required /></label>
       <p className="muted">支持 md、txt、pdf、docx，最大 20 MB。扫描 PDF 需要先进行 OCR。</p>
-      <p className="muted">城市名用于精确过滤，不从文件名推断；留空的资料不参与指定城市的检索。</p>
+      <p className="muted">请填写资料所属城市，用于精确过滤，不从文件名推断。</p>
       <button className="button primary" disabled={action.busy}>{action.busy ? "正在处理…" : "上传并建立向量索引"}</button>
     </form>
     <button className="button secondary" disabled={action.busy || !state.data?.items.length} onClick={() => action.run(async () => {
@@ -88,12 +91,13 @@ function KnowledgeDocuments({ knowledgeId, onChanged, onBusyChange, onCountsChan
         event.preventDefault();
         const city = String(new FormData(event.currentTarget).get("city") ?? "").trim();
         void action.run(async () => {
+          if (!city) throw new Error("请填写所属城市。");
           const result = await api<{ item: AdminItem }>(`/admin/documents/${item.id}/retry?city=${encodeURIComponent(city)}`, { method: "POST" });
           reload();
           if (result.item.parse_status === "failed" || result.item.index_status === "failed") throw new Error(String(result.item.error));
         }, "文档城市已保存，向量索引已重建。");
       }}>
-        <label className="field">城市<input name="city" maxLength={100} defaultValue={String(item.city ?? "")} placeholder="未指定" /></label>
+        <label className="field">城市（必填）<input name="city" maxLength={100} defaultValue={String(item.city ?? "")} placeholder="例如：上海" required /></label>
         <button className="button secondary small" type="submit" disabled={action.busy}>保存城市并重建</button>
         <button className="button secondary small" type="button" aria-expanded={previewId === item.id} onClick={() => setPreviewId(previewId === item.id ? null : item.id)}>{previewId === item.id ? "收起内容" : "查看分块"}</button>
         <button className="button danger small" type="button" disabled={action.busy} onClick={() => {
@@ -204,10 +208,29 @@ export function OrdersPage() {
   const detail = useAdminData<{ item: AdminItem }>(selected ? `/admin/orders/${selected.id}` : null);
   const action = useAdminAction();
   const item = detail.data?.item;
+  const orderType = item?.order_type as OrderType;
+  const transport = orderType === "flight" || orderType === "train";
+  const hotel = orderType === "hotel";
+  const train = orderType === "train";
+  const orderDetail = item?.detail && typeof item.detail === "object" && !Array.isArray(item.detail)
+    ? item.detail as Record<string, unknown> : null;
+  const changeFields: FieldSpec[] = transport ? [
+    { name: train ? "new_train_id" : "new_flight_id", label: train ? "新火车产品 ID" : "新航班产品 ID", type: "number", required: true },
+    { name: "passengers", label: train ? "乘车人姓名" : "乘机人姓名", type: "textarea", help: "每行一位，也可用顿号分隔。留空沿用原名单。" },
+  ] : [
+    { name: "start_date", label: hotel ? "入住日期" : "取车日期", type: "date", required: true },
+    { name: "end_date", label: hotel ? "退房日期" : "还车日期", type: "date", required: true },
+    ...(hotel ? [
+      { name: "room_count", label: "房间数", type: "number" as const },
+      { name: "adult_count", label: "成人数", type: "number" as const },
+      { name: "child_count", label: "儿童数", type: "number" as const },
+      { name: "guest_names", label: "入住人姓名", type: "textarea" as const, help: "每行一位，也可用顿号分隔。留空沿用原名单。" },
+    ] : []),
+  ];
   return <div className="admin-page-stack"><Panel title="全平台订单">
     <ListPanel path="/admin/orders" title="全平台订单" selectedId={selected?.id} onSelect={setSelected}
       filters={[keywordFilter, { name: "user_id", label: "用户 ID", type: "number" },
-        { name: "order_type", label: "订单类型", type: "select", options: [["", "全部类型"], ["flight", "航班"], ["hotel", "酒店"], ["car", "租车"]] },
+        { name: "order_type", label: "订单类型", type: "select", options: [["", "全部类型"], ...Object.entries(orderTypeLabels)] },
         { name: "status", label: "状态", type: "select", options: [["", "全部状态"], ["1", "待审批"], ["2", "预订中"], ["3", "已确认"], ["4", "已取消"], ["5", "失败"]] }, ...dateFilters]}
       columns={[["order_no", "订单号"], ["username", "用户"], ["order_type", "类型"], ["total_amount", "金额"], ["status", "订单状态"], ["created_time", "创建时间"]]} />
   </Panel><AdminDrawer open={selected !== null} title="订单详情" onClose={() => setSelected(null)}><Panel title={String(selected?.order_no ?? "业务详情")}>
@@ -215,7 +238,8 @@ export function OrdersPage() {
     {item ? <><div className="admin-order-summary"><StatusBadge status={item.status as number} />
       <strong>{item.total_amount != null && Number.isFinite(Number(item.total_amount)) ? money(Number(item.total_amount)) : "金额暂未提供"}</strong></div>
       <dl className="detail-grid">{orderDetailRows({ order_type: String(item.order_type),
-        detail: item.detail && typeof item.detail === "object" && !Array.isArray(item.detail) ? item.detail as Record<string, unknown> : null,
+        detail: orderDetail,
+        booking_snapshot: item.booking_snapshot,
       }).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       <details className="admin-technical-details"><summary>更多订单与变更信息</summary><div className="stack">
         <JsonDetail title="订单信息" value={{ order_no: item.order_no, user: item.user, total_amount: item.total_amount, detail: item.detail }} />
@@ -227,11 +251,16 @@ export function OrdersPage() {
         }, "取消审批申请已创建。");
       }}>申请取消</button>
     </div>{action.feedback}
-      {item.status === 3 && <AdminForm key={item.id} label="订单变更申请" submitLabel="发起变更审批" fields={item.order_type === "flight"
-        ? [{ name: "new_flight_id", label: "新航班产品 ID", type: "number", required: true }]
-        : [{ name: "start_date", label: "开始日期", type: "date", required: true },
-          { name: "end_date", label: "结束日期", type: "date", required: true }]}
-        onSave={async data => { await api(`/admin/orders/${item.id}/update-request`, { method: "POST", body: JSON.stringify(data) }); detail.reload(); }} />}
+      {Number(item.status) === 3 && !action.busy &&
+        <AdminForm key={item.id} label="订单变更申请" submitLabel="发起变更审批" fields={changeFields}
+          item={{
+            start_date: String(orderDetail?.checkin_date ?? orderDetail?.pickup_at ?? "").slice(0, 10),
+            end_date: String(orderDetail?.checkout_date ?? orderDetail?.return_at ?? "").slice(0, 10),
+          }}
+          onSave={async data => {
+            await api(`/admin/orders/${item.id}/update-request`, { method: "POST", body: JSON.stringify(orderUpdateBody(orderType, data)) });
+            detail.reload();
+          }} />}
     </> : !detail.loading && <p>请先选择订单。</p>}
   </Panel></AdminDrawer></div>;
 }

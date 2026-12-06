@@ -1,16 +1,36 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, ShieldCheck, X } from "lucide-react";
 import { useWorkspace } from "../chat/workspace-provider";
 import { Dialog, Notice, Spinner } from "../../components/ui";
+import { bookingTotal } from "../../lib/approval-dates";
+import { dateTime } from "../../lib/format";
 
 export function PendingCard() {
-  const { pending, approvalsEnabled, busy, decide } = useWorkspace();
+  const { pending, approvalsEnabled, busy, decide, updateBookingDates } = useWorkspace();
   const [decision, setDecision] = useState<"approve" | "reject" | null>(null);
+  const [dateEdits, setDateEdits] = useState<Record<number, { start: string; end: string }>>({});
+  const [savedRequest, setSavedRequest] = useState("");
+  useEffect(() => {
+    const requestId = String(pending?.request_id ?? "");
+    if (requestId !== savedRequest) {
+      setDateEdits({});
+      setSavedRequest(requestId);
+    }
+  }, [pending?.request_id, savedRequest]);
   if (!pending) return null;
   const hasSummary = Boolean(
     pending.approval_details?.length || pending.approval_summary,
   );
+  const editableDates = pending.approval_details?.map((detail, index) => {
+    const meta = detail.editable_dates;
+    if (!meta) return null;
+    const edit = dateEdits[index] ?? { start: meta.start_date, end: meta.end_date };
+    const total = bookingTotal(edit.start, edit.end, meta.unit_price);
+    return { index, meta, edit, total, changed: edit.start !== meta.start_date || edit.end !== meta.end_date };
+  }) ?? [];
+  const hasUnsavedDates = editableDates.some((item) => item?.changed);
+  const hasInvalidDates = editableDates.some((item) => item && !item.total);
   return (
     <>
       <section className="panel pending-card">
@@ -28,19 +48,68 @@ export function PendingCard() {
         </header>
         {pending.approval_details?.length ? (
           <div className="approval-sections">
-            {pending.approval_details.map((detail, index) => (
-              <section key={`${detail.action_type}-${index}`}>
-                <h3>{detail.title}</h3>
-                <dl className="detail-grid">
-                  {detail.fields.filter((field) => !/产品\s*ID|订单\s*ID|thread_id|session_id|tool_/i.test(field.label)).map((field, index) => (
-                    <div key={`${field.label}-${index}`}>
-                      <dt>{field.label}</dt>
-                      <dd>{field.value}</dd>
+            {pending.approval_details.map((detail, index) => {
+              const editable = editableDates[index];
+              const train = detail.action_type.includes("train");
+              const title = detail.action_type === "book_train" ? "高铁票预订" : detail.title;
+              const labelFor = (label: string) => label === "单价（酒店为每间每晚均价）"
+                ? detail.action_type.includes("hotel") ? "单价（每间每晚）" : "单价（每人）"
+                : train && label === "舱席" ? "座席" : train && label === "乘客" ? "乘车人" : label;
+              const valueFor = (label: string, value: string) => {
+                // 兼容调整前已生成并持久化的审批摘要。
+                if (train && label === "订单性质") return "高铁票";
+                if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(value)) return dateTime(value);
+                if (!editable) return value;
+                if (label === "入住" || label === "取车") return editable.edit.start;
+                if (label === "退房" || label === "还车") return editable.edit.end;
+                if (label === "住宿") return editable.total ? `${editable.total.duration}晚` : "请选择有效日期";
+                if (label === "租期") return editable.total ? `${editable.total.duration}天` : "请选择有效日期";
+                if (label === "预计金额") return editable.total
+                  ? `人民币 ${editable.total.amount.toFixed(2)} 元`
+                  : "请选择有效日期";
+                return value;
+              };
+              return (
+                <section key={`${detail.action_type}-${index}`}>
+                  <div className="approval-section-heading">
+                    <h3>{title}</h3>
+                    <span>时间均为北京时间</span>
+                  </div>
+                  <dl className="detail-grid approval-detail-grid">
+                    {detail.fields
+                      .filter((field) => !/产品\s*ID|订单\s*ID|thread_id|session_id|tool_/i.test(field.label))
+                      .sort((first, second) => Number(second.label === "所选产品") - Number(first.label === "所选产品"))
+                      .map((field, fieldIndex) => (
+                        <div key={`${field.label}-${fieldIndex}`} className={field.label === "所选产品" ? "approval-field-product"
+                          : field.label === "总额" || field.label === "预计金额" ? "approval-field-total" : undefined}>
+                          <dt>{labelFor(field.label)}</dt>
+                          {editable && (field.label === "入住" || field.label === "取车") ? (
+                            <dd>
+                              <label className="sr-only" htmlFor={`approval-start-${index}-${fieldIndex}`}>{editable.meta.start_label}</label>
+                              <input id={`approval-start-${index}-${fieldIndex}`} type="date" value={editable.edit.start} disabled={busy} onChange={(event) => setDateEdits((current) => ({ ...current, [index]: { ...editable.edit, start: event.target.value } }))} />
+                            </dd>
+                          ) : editable && (field.label === "退房" || field.label === "还车") ? (
+                            <dd>
+                              <label className="sr-only" htmlFor={`approval-end-${index}-${fieldIndex}`}>{editable.meta.end_label}</label>
+                              <input id={`approval-end-${index}-${fieldIndex}`} type="date" min={editable.edit.start || undefined} value={editable.edit.end} disabled={busy} onChange={(event) => setDateEdits((current) => ({ ...current, [index]: { ...editable.edit, end: event.target.value } }))} />
+                            </dd>
+                          ) : (
+                            <dd>{valueFor(field.label, field.value)}</dd>
+                          )}
+                        </div>
+                      ))}
+                  </dl>
+                  {editable && (editable.changed || !editable.total) && (
+                    <div className="approval-date-actions">
+                      <p className="muted" role="status">{editable.total ? "日期尚未保存，请更新审批后再批准；已发出的飞书审批会撤销并重新提交。" : "请选择有效日期，结束日期必须晚于开始日期。"}</p>
+                      <button className="button secondary" disabled={busy || !approvalsEnabled || !editable.total} onClick={() => void updateBookingDates(index, editable.edit.start, editable.edit.end)}>
+                        更新日期并重新审批
+                      </button>
                     </div>
-                  ))}
-                </dl>
-              </section>
-            ))}
+                  )}
+                </section>
+              );
+            })}
           </div>
         ) : (
           <p className="approval-summary">
@@ -62,7 +131,7 @@ export function PendingCard() {
           </button>
           <button
             className="button primary"
-            disabled={busy || !approvalsEnabled || !hasSummary}
+            disabled={busy || !approvalsEnabled || !hasSummary || hasUnsavedDates || hasInvalidDates}
             onClick={() => setDecision("approve")}
           >
             {busy ? (

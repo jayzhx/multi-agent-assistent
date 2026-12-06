@@ -20,13 +20,17 @@ import { MessageContent } from "./message-content";
 import { ResponseFlow } from "./response-flow";
 import { useChatPanel } from "./chat-panel-provider";
 import { TravelSidebar } from "./travel-sidebar";
+import { useTravelPlanner } from "../travel-planning/use-travel-planner";
+import { BookingDraftForm, TravelResults } from "./travel-booking";
+import { latestDraftLocations } from "../../lib/booking";
+import type { BookingAction } from "../../lib/types";
 
 const suggestions = [
   {
     icon: Plane,
-    title: "查询航班",
-    detail: "查询国内航班与改签政策",
-    prompt: "我想查询国内航班，请帮我确认需要提供哪些出行信息。",
+    title: "查询航班与高铁",
+    detail: "查询国内航班、高铁火车与改签政策",
+    prompt: "我想查询国内航班或高铁火车，请帮我确认需要提供哪些出行信息。",
   },
   {
     icon: Hotel,
@@ -51,11 +55,18 @@ export function ChatWorkspace() {
   const workspace = useWorkspace();
   const { user } = useAuth();
   const panel = useChatPanel();
+  const travelPlanner = useTravelPlanner(user?.id, workspace.sessionId);
   const [draft, setDraft] = useState("");
+  const [now, setNow] = useState(() => Date.now());
+  const latestDrafts = latestDraftLocations(workspace.messages);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const followRef = useRef(true);
   const previousSession = useRef("");
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 5000);
+    return () => window.clearInterval(timer);
+  }, []);
   useEffect(() => {
     if (
       previousSession.current &&
@@ -91,6 +102,11 @@ export function ChatWorkspace() {
     setDraft(prompt);
     inputRef.current?.focus();
   };
+  function sendAction(message: string, action: BookingAction) {
+    followRef.current = true;
+    return workspace.send(message, action);
+  }
+  const bookingBlocked = workspace.busy || !workspace.pendingReady || !!workspace.pending;
   return (
     <div className={`chat-layout ${workspace.messages.length === 0 ? "is-empty" : ""} ${panel.open && panel.isDocked ? "has-travel-panel" : ""}`}>
       <section className="chat-primary">
@@ -136,7 +152,7 @@ export function ChatWorkspace() {
             <div className="chat-welcome">
               <h2>查询出行信息</h2>
               <p className="welcome-description">
-                输入出发地、目的地和日期，查询航班、酒店或租车。
+                输入出发地、目的地和日期，查询航班、高铁火车、酒店或租车。
               </p>
             </div>
           ) : (
@@ -166,6 +182,13 @@ export function ChatWorkspace() {
                       {message.role === "assistant" ? (
                         <>
                           {message.content && <MessageContent content={message.content} />}
+                          {message.result_sets?.map(result => <TravelResults key={result.search_id} result={result}
+                            blocked={bookingBlocked || !!message.failed} now={now} onAction={sendAction} onRefine={choosePrompt} />)}
+                          {message.booking_drafts?.map(draft => latestDrafts.get(draft.draft_id)?.draft === draft && latestDrafts.get(draft.draft_id)?.messageIndex === index && (
+                            <BookingDraftForm key={`${draft.draft_id}-${draft.revision}`} draft={draft}
+                              blocked={bookingBlocked || !!message.failed} approvalsEnabled={workspace.approvalsEnabled}
+                              now={now} onAction={sendAction} onRefine={choosePrompt} />
+                          ))}
                           {message.streaming && <span className="streaming-indicator" role="status">{message.content ? "正在输出…" : "正在处理你的出行请求…"}</span>}
                           {message.failed && <p className="response-interrupted">回复已中断，请刷新核对完整结果。</p>}
                         </>
@@ -257,9 +280,9 @@ export function ChatWorkspace() {
       </section>
       <div id="travel-panel-region" className="travel-panel-region" hidden={!panel.open}>
         {panel.open && (panel.isDocked
-          ? <TravelSidebar key={user?.id} showHeading={false} />
+          ? <TravelSidebar showHeading={false} planner={travelPlanner} />
           : <Dialog open title="出行辅助" className="travel-panel-dialog" onClose={panel.close}>
-              <TravelSidebar key={user?.id} showHeading={false} onNavigate={panel.close} />
+              <TravelSidebar showHeading={false} planner={travelPlanner} />
             </Dialog>)}
       </div>
     </div>

@@ -94,7 +94,7 @@ export function DataTable({ items, columns, onSelect, selectedId, label }: {
   const canLeave = useAdminCanLeave();
   return <div className="table-wrap admin-table-wrap" role="region" aria-label={label} tabIndex={0}>
     <table className="data-table admin-table" aria-label={label}>
-      <thead><tr>{columns.map(([key, label]) => <th scope="col" key={key} className={key === "total_amount" ? "admin-cell-number" : undefined}>{label}</th>)}{onSelect && <th scope="col">操作</th>}</tr></thead>
+      <thead><tr>{columns.map(([key, label]) => <th scope="col" key={key} className={key === "total_amount" || /_count$/.test(key) ? "admin-cell-number" : undefined}>{label}</th>)}{onSelect && <th scope="col">操作</th>}</tr></thead>
       <tbody>{items.map(item => <tr key={item.id} aria-selected={item.id === selectedId}>
         {columns.map(([key]) => <td key={key} className={key === "total_amount" || /_count$/.test(key) ? "admin-cell-number" : key === "id" || /_id$/.test(key) ? "admin-cell-id" : /(?:_time|_at|last_checked)$/.test(key) ? "admin-cell-date" : undefined}>
           {key === "username" ? <span className="admin-user-cell"><span className="admin-user-avatar" aria-hidden="true">{formatValue(item[key]).slice(0, 1).toUpperCase()}</span><span>{formatValue(item[key])}</span></span> : <AdminValue item={item} column={key} />}

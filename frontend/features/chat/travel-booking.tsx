@@ -1,0 +1,252 @@
+"use client";
+
+import { useRef, useState, type FormEvent } from "react";
+import { Plus, X } from "lucide-react";
+import { parseNames, sourceHref, validPassengerPhone } from "../../lib/booking";
+import { dateTime, money, orderTypeLabels } from "../../lib/format";
+import type { BookingAction, BookingDetails, BookingDraft, TravelCandidate, TravelResultSet } from "../../lib/types";
+
+type SendAction = (message: string, action: BookingAction) => Promise<boolean>;
+const priceBasis = { per_person: "每人", per_room_night: "每间每晚", per_room_stay: "每间全程" };
+const countFields = [
+  { name: "room_count", label: "房间数", min: 1 },
+  { name: "adult_count", label: "成人数", min: 1 },
+  { name: "child_count", label: "儿童数", min: 0 },
+] as const;
+const missingLabels: Record<string, string> = {
+  passengers: "乘客姓名", passenger_phones: "乘车人联系方式", guest_names: "入住人姓名", checkin_date: "入住日期",
+  checkout_date: "退房日期", room_count: "房间数", adult_count: "成人数", child_count: "儿童数",
+};
+const queryTime = new Intl.DateTimeFormat("zh-CN", {
+  timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+});
+
+function detailText(value: unknown): string {
+  return typeof value === "string" || typeof value === "number" ? String(value) : "";
+}
+
+function amountText(value: string | null) {
+  return value?.trim() && Number.isFinite(Number(value)) && Number(value) > 0 ? money(Number(value)) : "";
+}
+
+function SourceLink({ url, source }: { url: string; source?: TravelResultSet["source"] }) {
+  const href = sourceHref(url);
+  return href ? <a href={href} target="_blank" rel="noopener noreferrer">{source === "rolling" ? "Rolling" : "美团"}来源</a> : null;
+}
+
+function OfferDetails({ type, details }: { type: TravelCandidate["product_type"]; details: Record<string, unknown> }) {
+  const fields = type === "hotel"
+    ? [
+        ["酒店", details.hotel_name], ["位置", details.location], ["房型", details.room_type],
+        ["套餐", details.rate_plan], ["入住", details.checkin_date], ["退房", details.checkout_date],
+        ["餐食", details.meal], ["取消规则", details.cancel_policy],
+      ]
+    : [
+        [type === "flight" ? "航班号" : "车次", type === "flight" ? details.flight_no : details.train_no],
+        ["出发", type === "flight" ? details.departure_airport : details.departure_station],
+        ["到达", type === "flight" ? details.arrival_airport : details.arrival_station],
+        ["出发时间", details.scheduled_departure ? dateTime(details.scheduled_departure) : ""],
+        ["到达时间", details.scheduled_arrival ? dateTime(details.scheduled_arrival) : ""],
+        [type === "flight" ? "舱位" : "座席", type === "flight" ? details.cabin_class : details.seat_type],
+      ];
+  return <dl className="travel-booking-details">{fields.map(([label, value]) =>
+    detailText(value) ? <div key={String(label)}><dt>{String(label)}</dt><dd>{detailText(value)}</dd></div> : null,
+  )}</dl>;
+}
+
+export function TravelResults({ result, blocked, now, onAction, onRefine }: {
+  result: TravelResultSet; blocked: boolean; now: number; onAction: SendAction; onRefine: (prompt: string) => void;
+}) {
+  const expired = Date.parse(result.expires_at) <= now;
+  const queriedAt = Date.parse(result.queried_at);
+  const [loadingCandidate, setLoadingCandidate] = useState("");
+  const provider = result.source === "rolling" ? "Rolling" : "美团";
+  return <section className="travel-booking-section" aria-label={`${provider}${orderTypeLabels[result.product_type]}查询结果`}>
+    <h3>{provider}{orderTypeLabels[result.product_type]}查询结果</h3>
+    {Number.isFinite(queriedAt) && <p className="muted">查询时间（北京时间） <time dateTime={result.queried_at}>{queryTime.format(queriedAt)}</time></p>}
+    {expired && <p className="muted">报价已过期，请重新查询。</p>}
+    {!result.candidates.length && <p className="muted">暂无候选，可以补充查询条件后重试。</p>}
+    {result.candidates.map((candidate) => {
+      const lookupRooms = candidate.product_type === "hotel" && !detailText(candidate.details.room_type);
+      const amount = amountText(candidate.price);
+      const canSelect = lookupRooms || (candidate.bookable && !!amount);
+      const title = candidate.title;
+      return <article className="travel-offer" key={candidate.candidate_id} aria-label={title}>
+        <h4>{title}</h4>
+        <OfferDetails type={candidate.product_type} details={candidate.details} />
+        <p>{amount ? <><strong>{amount}</strong> / {priceBasis[candidate.price_basis]}</> : <strong>暂无明确报价</strong>}
+          {!amount && candidate.raw_price ? <span className="muted"> · {candidate.raw_price}</span> : null}</p>
+        {candidate.quote_notice && <p className="muted">{candidate.quote_notice}</p>}
+        {!!candidate.blocking_reasons.length && <ul className="travel-booking-reasons muted">
+          {candidate.blocking_reasons.map((reason, index) => <li key={index}>{reason}</li>)}
+        </ul>}
+        <div className="travel-booking-actions">
+          <SourceLink url={candidate.source_url} source={candidate.source ?? result.source} />
+          {canSelect && !expired ? <button className="button secondary" type="button" disabled={blocked || !!loadingCandidate} onClick={async () => {
+            setLoadingCandidate(candidate.candidate_id);
+            try {
+              await onAction(lookupRooms ? `查看 ${title} 的房型` : `选择 ${title}`, {
+                type: "select", search_id: result.search_id, candidate_id: candidate.candidate_id,
+              });
+            } finally { setLoadingCandidate(""); }
+          }}>{loadingCandidate === candidate.candidate_id ? "正在查询…" : lookupRooms ? "查看房型" : "选择预订"}</button>
+            : <button className="button secondary" type="button" disabled={blocked}
+              onClick={() => onRefine(`请重新查询「${title}」的最新报价，我补充的条件是：`)}>补充查询条件</button>}
+        </div>
+      </article>;
+    })}
+  </section>;
+}
+
+export function BookingDraftForm({ draft, blocked, approvalsEnabled, now, onAction, onRefine }: {
+  draft: BookingDraft; blocked: boolean; approvalsEnabled: boolean; now: number; onAction: SendAction;
+  onRefine: (prompt: string) => void;
+}) {
+  const [dirty, setDirty] = useState(false);
+  const [running, setRunning] = useState<"update_draft" | "submit" | null>(null);
+  const [error, setError] = useState("");
+  const hotel = draft.product_type === "hotel";
+  const rolling = draft.source === "rolling";
+  const train = draft.product_type === "train";
+  const [passengers, setPassengers] = useState(() => {
+    const names = Array.isArray(draft.details.passengers) && draft.details.passengers.length ? draft.details.passengers : [""];
+    const phones = Array.isArray(draft.details.passenger_phones) ? draft.details.passenger_phones : [];
+    return names.map((name, index) => ({ id: index, name: detailText(name), phone: detailText(phones[index]), focus: false }));
+  });
+  const nextPassengerId = useRef(passengers.length);
+  const expired = Date.parse(draft.expires_at) <= now;
+  const total = amountText(draft.total_amount);
+  const disabled = blocked || !!running || expired || draft.submitted;
+  const contactsReady = !train || passengers.every(person => person.name.trim() && validPassengerPhone(person.phone));
+  const canSubmit = approvalsEnabled && draft.ready && !!total && !dirty && contactsReady && !disabled;
+  const namesField = hotel ? "guest_names" : "passengers";
+  const names = draft.details[namesField];
+  const revision = { draft_id: draft.draft_id, revision: draft.revision };
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (disabled) return;
+    const form = new FormData(event.currentTarget);
+    const people = train ? passengers.map(person => person.name.trim()) : parseNames(form.get(namesField));
+    if (!people.length || people.length > 99 || people.some(name => name.length > 100)) {
+      setError("请填写有效姓名，最多 99 位，每个姓名不超过 100 个字符。");
+      return;
+    }
+    const details: BookingDetails = { [namesField]: people };
+    if (train) {
+      if (!contactsReady) {
+        setError("请为每位乘车人填写姓名和有效联系电话。");
+        return;
+      }
+      details.passenger_phones = passengers.map(person => person.phone.trim());
+    }
+    if (hotel) {
+      const checkin = String(form.get("checkin_date"));
+      const checkout = String(form.get("checkout_date"));
+      if (checkout <= checkin) {
+        setError("退房日期必须晚于入住日期。");
+        return;
+      }
+      details.checkin_date = checkin;
+      details.checkout_date = checkout;
+      for (const { name } of countFields) details[name] = Number(form.get(name));
+      if (rolling) {
+        const ages = parseNames(form.get("child_ages")).map(Number);
+        if (ages.length !== details.child_count || ages.some(age => !Number.isInteger(age) || age < 0 || age > 17)) {
+          setError("请填写每间房每位儿童的年龄（0～17 岁），人数为 0 时留空。");
+          return;
+        }
+        details.child_ages = ages;
+      }
+    }
+    setRunning("update_draft");
+    setError("");
+    try {
+      await onAction("保存预订信息", { type: "update_draft", ...revision, details });
+    } finally { setRunning(null); }
+  }
+
+  async function submit() {
+    if (!canSubmit) return;
+    setRunning("submit");
+    setError("");
+    try {
+      await onAction(`确认 ${draft.title}，提交审批`, { type: "submit", ...revision });
+    } finally { setRunning(null); }
+  }
+
+  function reselectRoom() {
+    const { hotel_name, checkin_date, checkout_date, room_count, adult_count, child_count } = draft.details;
+    const stay = checkin_date && checkout_date ? `${checkin_date}入住，${checkout_date}退房，` : "";
+    onRefine(`请重新查询「${hotel_name || draft.title}」的房型套餐，${stay}${room_count ?? 1}间房、${rolling ? "每间" : ""}${adult_count ?? 1}位成人、${child_count ?? 0}位儿童。想换的房型是：`);
+  }
+
+  return <section className="travel-booking-section" aria-label={`${draft.title}的预订草稿`}>
+    <h3>{draft.title} · 预订草稿</h3>
+    <OfferDetails type={draft.product_type} details={draft.details} />
+    {draft.product_id != null && <p className="muted">产品 ID {draft.product_id} · 草稿 {draft.draft_id} · 版本 {draft.revision}</p>}
+    <SourceLink url={draft.source_url} source={draft.source} />
+    {draft.quote_notice && <p className="muted">{draft.quote_notice}</p>}
+    {hotel && !draft.submitted && <div className="travel-booking-actions">
+      <button className="button secondary" type="button" disabled={blocked || !!running} onClick={reselectRoom}>重新选择房型</button>
+    </div>}
+    {draft.submitted ? <p role="status">草稿已提交审批。</p> : expired ? <p className="muted">报价已过期，请重新查询后选择。</p> : <>
+      <form className="travel-booking-form" onSubmit={save} onChange={() => { setDirty(true); setError(""); }} aria-busy={running === "update_draft"}>
+        <fieldset className="travel-booking-fields" disabled={disabled}>
+          {hotel && <>
+            <label className="field">入住日期<input name="checkin_date" type="date" required defaultValue={detailText(draft.details.checkin_date)} /></label>
+            <label className="field">退房日期<input name="checkout_date" type="date" required defaultValue={detailText(draft.details.checkout_date)} /></label>
+            {countFields.map(({ name, label, min }) => <label className="field" key={name}>
+              {rolling && name !== "room_count" ? "每间" : ""}{label}<input name={name} type="number" min={min} max={99} step={1} required defaultValue={detailText(draft.details[name]) || min} />
+            </label>)}
+            {rolling && <label className="field">每间儿童年龄
+              <input name="child_ages" placeholder="例如：3、5；无儿童留空"
+                defaultValue={Array.isArray(draft.details.child_ages) ? draft.details.child_ages.join("、") : ""} />
+            </label>}
+          </>}
+          {train ? <div className="travel-passengers" role="group" aria-label="乘车人信息">
+            <div className="travel-passenger-heading"><strong>乘车人信息</strong><small>姓名和联系方式均为必填</small></div>
+            {passengers.map((person, index) => <div className="travel-passenger-row" key={person.id}>
+              <label className="travel-passenger-field">
+                <span><span className="required-mark" aria-hidden="true">*</span> 姓名：</span>
+                <input name="passengers" aria-label={`第 ${index + 1} 位乘车人姓名`} placeholder="请输入姓名" required maxLength={100}
+                  autoComplete="name" autoFocus={person.focus} value={person.name}
+                  onChange={event => setPassengers(current => current.map(item => item.id === person.id ? { ...item, name: event.target.value } : item))} />
+              </label>
+              <label className="travel-passenger-field">
+                <span><span className="required-mark" aria-hidden="true">*</span> 联系方式：</span>
+                <input name="passenger_phones" type="tel" aria-label={`第 ${index + 1} 位乘车人联系方式`} placeholder="请输入联系电话" required maxLength={26}
+                  autoComplete="tel" pattern="[+]?[0-9][0-9 \(\)\-]{5,23}[0-9]" title="请输入 7～15 位数字的联系电话，可包含国际区号、空格或短横线。"
+                  value={person.phone} onChange={event => setPassengers(current => current.map(item => item.id === person.id ? { ...item, phone: event.target.value } : item))} />
+              </label>
+              {passengers.length > 1 ? <button className="travel-passenger-remove" type="button" aria-label={`移除第 ${index + 1} 位乘车人`} onClick={() => {
+                setPassengers(current => current.filter(item => item.id !== person.id)); setDirty(true); setError("");
+              }}><X size={16} aria-hidden="true" /></button> : <span aria-hidden="true" />}
+            </div>)}
+            <button className="travel-passenger-add" type="button" disabled={passengers.length >= 99} onClick={() => {
+              const id = nextPassengerId.current++;
+              setPassengers(current => [...current, { id, name: "", phone: "", focus: true }]); setDirty(true); setError("");
+            }}><Plus size={17} aria-hidden="true" />添加乘车人</button>
+          </div> : <label className="field travel-booking-names">
+            {hotel ? "入住人姓名" : "乘机人姓名"}
+            <textarea name={namesField} rows={2} required defaultValue={Array.isArray(names) ? names.join("\n") : ""} />
+            <small>每行一位，也可用顿号分隔。</small>
+          </label>}
+        </fieldset>
+        {error && <p className="notice error" role="alert">{error}</p>}
+        <div className="travel-booking-actions">
+          <button className="button secondary" type="submit" disabled={disabled}>{running === "update_draft" ? "正在保存…" : "保存预订信息"}</button>
+        </div>
+      </form>
+      {running === "update_draft" && <p className="muted" role="status">正在重新核对{rolling ? "Rolling" : "美团"}报价，请稍候。</p>}
+      {draft.missing_fields.length > 0 && <p className="muted">待补充：{draft.missing_fields.map(field => missingLabels[field] ?? field).join("、")}</p>}
+      <div className="travel-booking-actions">
+        <p><strong>{total && !dirty ? `订单总额 ${total}` : dirty ? "保存后重新确认总额" : "总额待确认"}</strong></p>
+        <button className="button primary" type="button" disabled={!canSubmit} onClick={submit}>
+          {running === "submit" ? "正在提交…" : "确认总额并提交审批"}
+        </button>
+      </div>
+    </>}
+  </section>;
+}

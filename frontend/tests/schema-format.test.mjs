@@ -2,6 +2,18 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as format from "../lib/format.ts";
 
+test("日期时间始终使用北京时间，跨日和午夜显示正确", () => {
+  const originalTimezone = process.env.TZ;
+  try {
+    process.env.TZ = "America/New_York";
+    assert.equal(format.dateTime("2026-12-06T23:23:45Z"), "2026/12/07 07:23");
+    assert.equal(format.dateTime("2026-12-07T00:00:00+08:00"), "2026/12/07 00:00");
+  } finally {
+    if (originalTimezone === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTimezone;
+  }
+});
+
 test("订单金额直接使用元，不再除以一百", () => {
   assert.equal(format.money(1280.5), "¥1,280.50");
   assert.equal(format.money(0), "¥0.00");
@@ -43,4 +55,23 @@ test("酒店和租车明细显示新库数量与联系人字段", () => {
   const carRows = format.orderDetailRows({ order_type: "car", detail: { driver_name: "张三", driver_phone: "13800000000", day_counts: 3 } });
   assert.ok(carRows.some(([label, value]) => label === "驾驶人电话" && value === "13800000000"));
   assert.ok(carRows.some(([label, value]) => label === "租用天数" && value === "3"));
+});
+
+test("火车详情和新航班详情显示名单、票种及明确的模拟订单标记", () => {
+  assert.equal(format.orderTypeLabels.train, "高铁火车");
+  const train = new Map(format.orderDetailRows({
+    order_type: "train", booking_snapshot: { source: "meituan", is_simulated: true },
+    detail: { train_no: "G1", departure_station: "北京南", arrival_station: "上海虹桥", seat_type: "二等座",
+      passengers: ["张三", "李四"], unit_price: "500.00" },
+  }));
+  assert.equal(train.get("车次"), "G1");
+  assert.equal(train.get("座席"), "二等座");
+  assert.equal(train.get("乘车人"), "张三、李四");
+  assert.equal(train.get("单价"), "¥500.00");
+  assert.equal(train.get("预订方式"), "本地模拟订单");
+  const flight = new Map(format.orderDetailRows({ order_type: "flight", detail: {
+    cabin_class: "经济舱", passengers: ["张三", "李四"], unit_price: 800,
+  } }));
+  assert.equal(flight.get("舱位"), "经济舱");
+  assert.equal(flight.get("乘机人"), "张三、李四");
 });

@@ -10,6 +10,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { api, errorMessage } from "../../lib/api";
+import { orderUpdateBody } from "../../lib/booking";
 import {
   dateTime,
   money,
@@ -36,9 +37,7 @@ export function OrderDetail({ id }: { id: string }) {
     null,
   );
   const [feedback, setFeedback] = useState("");
-  const [start, setStart] = useState("");
-  const [end, setEnd] = useState("");
-  const [flight, setFlight] = useState("");
+  const [useDraft, setUseDraft] = useState(false);
   const load = useCallback(
     async (signal?: AbortSignal, silent = false) => {
       if (!silent) setLoading(true);
@@ -71,49 +70,15 @@ export function OrderDetail({ id }: { id: string }) {
       window.clearInterval(timer);
     };
   }, [load]);
-  useEffect(() => {
-    if (!order) return;
-    const detail = order.detail ?? {};
-    setStart(
-      String(
-        detail.checkin_date ?? detail.pickup_at ?? "",
-      ).slice(0, 10),
-    );
-    setEnd(String(detail.checkout_date ?? detail.return_at ?? "").slice(0, 10));
-  }, [order?.id]);
   async function requestAction(event: FormEvent) {
     event.preventDefault();
-    if (!order || !action || busy) return;
-    if (action === "update" && order.order_type !== "flight" && !start) {
-      setError("请选择新的出行日期。");
-      return;
-    }
-    if (
-      action === "update" &&
-      ["hotel", "car"].includes(order.order_type) &&
-      (!end || end <= start)
-    ) {
-      setError("结束日期必须晚于开始日期。");
-      return;
-    }
-    if (
-      action === "update" &&
-      order.order_type === "flight" &&
-      (!Number.isInteger(Number(flight)) || Number(flight) <= 0)
-    ) {
-      setError("请填写有效的目标航班编号。");
-      return;
-    }
+    if (!order || !action || blocked) return;
+    const values = Object.fromEntries(new FormData(event.currentTarget as HTMLFormElement));
     setBusy(true);
     setError("");
     setFeedback("");
     try {
-      const body =
-        action === "update"
-          ? order.order_type === "flight"
-            ? { new_flight_id: Number(flight) }
-            : { start_date: start, end_date: end }
-          : undefined;
+      const body = action === "update" ? orderUpdateBody(order.order_type, values) : undefined;
       const data = await workspace.requestOrder(order.id, action, body);
       setFeedback(
         `已提交待确认操作，订单尚未变更。${data.feishu_instance_code ? "本次已创建飞书审批实例。" : "可在审批操作中核对并处理。"}`,
@@ -151,8 +116,14 @@ export function OrderDetail({ id }: { id: string }) {
     busy ||
     workspace.busy ||
     workspace.loading ||
+    !workspace.pendingReady ||
     Boolean(workspace.pending) ||
     !workspace.approvalsEnabled;
+  const train = order.order_type === "train";
+  const hotel = order.order_type === "hotel";
+  const transport = train || order.order_type === "flight";
+  const detail = order.detail ?? {};
+  const changeTitle = transport ? (train ? "申请火车改签" : "申请航班改签") : "申请日期变更";
   return (
     <div className="content-page">
       <Link className="back-link" href="/orders">
@@ -237,16 +208,15 @@ export function OrderDetail({ id }: { id: string }) {
                   disabled={blocked}
                   onClick={() => {
                     setError("");
+                    setUseDraft(false);
                     setAction("update");
                   }}
                 >
-                  {order.order_type === "flight"
-                    ? "申请航班改签"
-                    : "申请日期变更"}
+                  {changeTitle}
                 </button>
-                {order.order_type === "flight" && (
+                {transport && (
                   <Link
-                    href={`/travel?prompt=${encodeURIComponent(`请帮我查询订单 ${order.order_no} 的可改签航班，并先与我确认新的出行日期和航线。`)}`}
+                    href={`/travel?prompt=${encodeURIComponent(`请帮我查询订单 ${order.order_no} 的可改签${train ? "火车" : "航班"}，并先与我确认新的出行日期和${train ? "出发到达站" : "航线"}。`)}`}
                     className="button secondary"
                   >
                     让助手协助改签
@@ -290,71 +260,64 @@ export function OrderDetail({ id }: { id: string }) {
         title={
           action === "cancel"
             ? "申请取消订单"
-            : order.order_type === "flight"
-              ? "申请航班改签"
-              : "申请日期变更"
+            : changeTitle
         }
         onClose={() => {
           if (!busy) setAction(null);
         }}
       >
-        <form onSubmit={requestAction} className="stack">
+        {action && <form onSubmit={requestAction} className="stack" aria-busy={busy}>
           <p className="muted">
             订单 {order.order_no} ·{" "}
             {money(order.total_amount)}
           </p>
-          {action === "update" ? (
-            order.order_type === "flight" ? (
-              <>
-                <Notice kind="info">
-                  如还未选定新航班，请先让助手查询。这里仅填写已从查询结果确认的航班编号，航班号（如
-                  CA1234）不等同于此编号。
-                </Notice>
-                <details open>
-                  <summary>已有目标航班编号</summary>
-                  <label className="field">
-                    目标航班编号
-                    <input
-                      type="number"
-                      required
-                      min="1"
-                      step="1"
-                      value={flight}
-                      onChange={(event) => setFlight(event.target.value)}
-                    />
-                  </label>
-                </details>
-              </>
-            ) : (
-              <>
+          {action === "update" ? <>
+            {["meituan", "rolling"].includes(String(order.booking_snapshot?.source)) && <label className="field">
+              变更方式
+              <select value={useDraft ? "draft" : "direct"} disabled={busy} onChange={(event) => setUseDraft(event.target.value === "draft")}>
+                <option value="direct">{transport ? "填写目标产品" : "填写变更条件"}</option>
+                <option value="draft">使用当前会话的已保存草稿</option>
+              </select>
+            </label>}
+            {useDraft ? <>
+              <label className="field">草稿 ID<input name="draft_id" required disabled={busy} /></label>
+              <label className="field">草稿版本<input name="draft_revision" type="number" min="1" step="1" required disabled={busy} /></label>
+            </> : transport ? <>
+              <label className="field">
+                {train ? "目标火车产品 ID" : "目标航班产品 ID"}
+                <input name={train ? "new_train_id" : "new_flight_id"} type="number" required min="1" step="1" disabled={busy} />
+                <small>请从助手查询并保存的新草稿中核对产品 ID。</small>
+              </label>
+              <label className="field">
+                {train ? "乘车人姓名" : "乘机人姓名"}（可选）
+                <textarea name="passengers" rows={2} disabled={busy} />
+                <small>每行一位，也可用顿号分隔。留空沿用原名单。</small>
+              </label>
+            </> : <>
+              <label className="field">
+                {hotel ? "新入住日期" : "新取车日期"}
+                <input name="start_date" type="date" required disabled={busy}
+                  defaultValue={String(detail.checkin_date ?? detail.pickup_at ?? "").slice(0, 10)} />
+              </label>
+              <label className="field">
+                {hotel ? "新退房日期" : "新还车日期"}
+                <input name="end_date" type="date" required disabled={busy}
+                  defaultValue={String(detail.checkout_date ?? detail.return_at ?? "").slice(0, 10)} />
+              </label>
+              {hotel && <>
+                <div className="field-row">
+                  <label className="field">房间数（可选）<input type="number" name="room_count" min="1" max="99" step="1" disabled={busy} /></label>
+                  <label className="field">{order.booking_snapshot?.source === "rolling" ? "每间成人数（可选）" : "成人数（可选）"}<input type="number" name="adult_count" min="1" max="99" step="1" disabled={busy} /></label>
+                  <label className="field">{order.booking_snapshot?.source === "rolling" ? "每间儿童数（可选）" : "儿童数（可选）"}<input type="number" name="child_count" min="0" max="99" step="1" disabled={busy} /></label>
+                </div>
                 <label className="field">
-                  {order.order_type === "hotel"
-                    ? "新入住日期"
-                    : order.order_type === "car"
-                      ? "新取车日期"
-                      : "新出行日期"}
-                  <input
-                    type="date"
-                    required
-                    value={start}
-                    onChange={(event) => setStart(event.target.value)}
-                  />
+                  入住人姓名（可选）
+                  <textarea name="guest_names" rows={2} disabled={busy} />
+                  <small>每行一位，也可用顿号分隔。留空沿用原名单。</small>
                 </label>
-                {["hotel", "car"].includes(order.order_type) && (
-                  <label className="field">
-                    {order.order_type === "hotel" ? "新退房日期" : "新还车日期"}
-                    <input
-                      type="date"
-                      required
-                      min={start}
-                      value={end}
-                      onChange={(event) => setEnd(event.target.value)}
-                    />
-                  </label>
-                )}
-              </>
-            )
-          ) : (
+              </>}
+            </>}
+          </> : (
             <Notice kind="warning">
               确认提交仅创建取消申请，批准后才会更新订单状态。
             </Notice>
@@ -371,12 +334,12 @@ export function OrderDetail({ id }: { id: string }) {
             </button>
             <button
               className={`button ${action === "cancel" ? "danger" : "primary"}`}
-              disabled={busy || workspace.busy}
+              disabled={blocked}
             >
               {busy ? <Spinner label="正在提交" /> : "提交待确认申请"}
             </button>
           </div>
-        </form>
+        </form>}
       </Dialog>
     </div>
   );
