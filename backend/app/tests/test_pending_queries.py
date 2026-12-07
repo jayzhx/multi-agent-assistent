@@ -142,6 +142,25 @@ class PendingQueriesTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.order_count(), 1)
         self.assertEqual(self.pending_rows(), before)
 
+    async def test_city_scope_query_while_waiting_refreshes_without_changing_approval(self):
+        await self.pause()
+        before_rows = self.pending_rows()
+        before = self.snapshot()
+        emitted = []
+
+        async def emit(event):
+            emitted.append(event)
+
+        with patch("backend.app.admin.knowledge.available_knowledge_cities", return_value=["厦门", "杭州"]):
+            reply = await chat_service.process_user_message(
+                self.session, "目前你能查询哪些城市的旅游攻略", emit=emit)
+        self.assertEqual(reply, "当前可咨询厦门、杭州的相关旅游攻略，其他城市暂不支持～")
+        self.assertEqual(self.pending_rows(), before_rows)
+        self.assertEqual(self.snapshot().config, before.config)
+        self.assertEqual(self.snapshot().values, before.values)
+        self.assertEqual(self.order_count(), 0)
+        self.assertEqual("".join(event["content"] for event in emitted if event["type"] == "delta"), reply)
+
     async def test_query_faq_while_waiting_reads_faq_instead_of_business_knowledge(self):
         await self.pause()
         self.requested_tool = "search_faq"

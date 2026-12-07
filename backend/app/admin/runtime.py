@@ -107,11 +107,15 @@ def assistant_runnable(agent_id, original, state, *, read_only=False):
     from langchain_openai import ChatOpenAI
     from backend.app.admin.catalog import agent_components, builtin_tools
     from backend.app.agents.assistants.primary_assistant import (
-        PRIMARY_INSTRUCTIONS, READ_ONLY_INSTRUCTIONS, normalize_primary_prompt, tourism_city_scope,
+        PRIMARY_INSTRUCTIONS, READ_ONLY_INSTRUCTIONS, is_tourism_city_scope_query,
+        normalize_primary_prompt, tourism_city_scope,
     )
+    city_scope_query = agent_id == "primary_assistant" and is_tourism_city_scope_query(state.get("messages", []))
     try:
         agent = get_resource("agents", "agent-" + agent_id)
     except HTTPException:
+        if city_scope_query:
+            return RunnableLambda(lambda _: AIMessage(content=tourism_city_scope()))
         if read_only:
             from backend.app.agents.assistants.assistant_base import llm
             from backend.app.agents.assistants.primary_assistant import primary_assistant_tools
@@ -128,6 +132,9 @@ def assistant_runnable(agent_id, original, state, *, read_only=False):
     setting = get_resource("settings", agent["model_id"], private=True)
     if not setting["enabled"]:
         return RunnableLambda(lambda _: AIMessage(content="模型服务已停用，请联系管理员。"))
+    # 城市范围直接读取现行元数据，普通聊天与待审批只读查询共用，避免模型复述旧名单。
+    if city_scope_query:
+        return RunnableLambda(lambda _: AIMessage(content=tourism_city_scope()))
     _, original_tools = agent_components(agent_id)
     builtin = builtin_tools()
     configs = {item["id"]: item for item in resource_list("tools")}

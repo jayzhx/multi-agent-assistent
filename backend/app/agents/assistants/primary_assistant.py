@@ -1,5 +1,7 @@
 from backend.app.agents.tools.lookup import RETRIEVAL_INSTRUCTIONS, search_faq
 from datetime import datetime
+import re
+from langchain_core.messages import HumanMessage
 from langchain_core.prompts import ChatPromptTemplate
 from backend.app.agents.tools import (
     fetch_order_detail,
@@ -56,7 +58,8 @@ PRIMARY_INSTRUCTIONS = (
     "保持一个统一客服入口，不向用户解释内部助手名称。"
     "用户打招呼或询问你能做什么时，用简短自然的话介绍航班、高铁火车、酒店、租车和行程咨询服务，"
     "不要主动列举订单查询、待审批事项查询或系统与基础政策咨询；用户具体问到时再按上述规则处理。"
-    "介绍服务时须原样附上本轮提供的旅游攻略城市范围说明，不增加或猜测城市。"
+    "介绍服务或回答攻略城市范围时须原样附上本轮提供的旅游攻略城市范围说明，不增加或猜测城市。"
+    "本轮城市范围是实时数据，优先于历史对话中的城市名单和数量，不得沿用过期范围。"
     "该城市范围仅限旅游攻略，不限制航班、酒店或租车服务；处理其他具体问题时不必重复介绍。"
     "本地订单确认、审批批准和实际服务履约是不同状态，按真实工具结果说明，不保证真实出票或供应商履约。"
 )
@@ -77,6 +80,28 @@ def tourism_city_scope():
     if not cities:
         return "当前暂无可咨询的城市旅游攻略～"
     return f"当前可咨询{'、'.join(cities)}的相关旅游攻略，其他城市暂不支持～"
+
+
+def is_tourism_city_scope_query(messages):
+    """只识别单独询问攻略城市范围的用户消息，混合业务需求仍交给模型。"""
+    if not messages or not isinstance(messages[-1], HumanMessage):
+        return False
+    content = messages[-1].content
+    if isinstance(content, list):
+        content = "".join(block.get("text", "") for block in content
+                          if isinstance(block, dict) and block.get("type") == "text")
+    text = re.sub(r"[\s，,。.!！?？、：:～~]", "", content)
+    if not re.search(r"攻略|旅游资料|旅游知识库", text):
+        return False
+    if not re.search(r"(?:哪些|什么|哪几[个座]?|多少[个座]?)城市|城市(?:列表|范围|名单|有哪些|有什么|有哪几[个座]?)", text):
+        return False
+    # 限定整句词汇，避免截断订票、推荐、订单查询或翻译等额外请求。
+    return re.fullmatch(
+        r"(?:你好|您好|请问|请|告诉我|帮我|一下|列出|介绍|展示|目前|现在|当前|最新|"
+        r"你们|你|系统|平台|我们|我|能够|能|可以|可|查询|查|搜索|检索|咨询|支持|提供|覆盖|"
+        r"旅游|旅行|攻略|资料|知识库|哪些|什么|哪几|多少|几个|个|座|城市|列表|范围|名单|有|是|的|了|吗|呢)+",
+        text,
+    ) is not None
 
 
 def normalize_primary_prompt(prompt):
