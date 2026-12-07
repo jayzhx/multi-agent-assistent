@@ -24,7 +24,7 @@ HEADERS = {
     "hotel_products": "product_code product_type name price active attributes location room_type checkin_date checkout_date max_guests".split(),
     "car_products": "product_code product_type name price active attributes location vehicle_class seat_count".split(),
 }
-REAL_WORKBOOK = Path(__file__).resolve().parents[3] / "docs/product/广州采集_20261202/广州_产品导入资料_同程携程_20261202_已校验.xlsx"
+REAL_WORKBOOK = Path(__file__).resolve().parents[3] / "docs/product/广州_产品导入资料_同程携程_20261202_已校验.xlsx"
 
 
 def workbook_bytes(change=None):
