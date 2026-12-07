@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from backend.app.admin import knowledge, products
 from backend.app.admin.catalog import WRITE_TOOLS, builtin_tools
 from backend.app.admin.connections import check_mcp, check_setting, mcp_rpc
+from backend.app.admin.orders import OrderEdit, manage_order
 from backend.app.admin.schemas import AgentConfig, Knowledge, Mcp, Search, Setting, ToolConfig, ToolTest, UserUpdate
 from backend.app.admin.storage import audit, get_resource, paginate, resource_list, save_resource
 from backend.app.core.auth_manager import get_user_from_token
@@ -201,6 +202,16 @@ def order_detail(order_id: int):
             AND EXISTS (SELECT 1 FROM jsonb_array_elements(p.action->'tool_calls') call
                         WHERE call->'args'->>'order_id'=%s) ORDER BY p.id DESC""", (owner["id"], str(order_id))).fetchall()
     return {"item": {**item, "user": owner, "change_requests": actions}}
+
+
+@router.put("/orders/{order_id}")
+def update_order(order_id: int, payload: OrderEdit, actor=Depends(require_admin)):
+    return {"item": manage_order(order_id, actor["id"], payload)}
+
+
+@router.post("/orders/{order_id}/cancel")
+def cancel_admin_order(order_id: int, actor=Depends(require_admin)):
+    return {"item": manage_order(order_id, actor["id"])}
 
 
 @router.post("/orders/{order_id}/{operation}-request")

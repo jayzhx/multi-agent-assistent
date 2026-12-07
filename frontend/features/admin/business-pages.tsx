@@ -1,11 +1,12 @@
 "use client";
 
+import { Form, Input } from "../../components/form";
+
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Dialog, StatusBadge } from "../../components/ui";
+import { Dialog } from "../../components/ui";
 import { api } from "../../lib/api";
-import { orderUpdateBody } from "../../lib/booking";
-import { dateTime, money, orderDetailRows, orderTypeLabels } from "../../lib/format";
-import type { OrderType } from "../../lib/types";
+import { dateTime, orderTypeLabels } from "../../lib/format";
+import { AdminOrderEditor } from "./order-editor";
 import { AdminDrawer, AdminTabs, Panel } from "./admin-ui";
 import { useAdminCanLeave } from "./admin-shell";
 import { AdminForm, DataTable, JsonDetail, ListPanel, activeOptions, dateFilters, keywordFilter, save,
@@ -70,13 +71,13 @@ function KnowledgeDocuments({ knowledgeId, onChanged, onBusyChange, onCountsChan
     }, "文档上传、解析和索引已完成。");
   }
   return <div className="stack">
-    <form className="stack" ref={formRef} onSubmit={upload} aria-label="上传文档">
-      <label className="field">本地文档<input type="file" name="file" accept=".md,.txt,.pdf,.docx" required /></label>
-      <label className="field">所属城市（必填）<input type="text" name="city" maxLength={100} placeholder="例如：上海" required /></label>
+    <Form className="stack" ref={formRef} onSubmit={upload} aria-label="上传文档">
+      <label className="field">本地文档<Input type="file" name="file" accept=".md,.txt,.pdf,.docx" required /></label>
+      <label className="field">所属城市（必填）<Input type="text" name="city" maxLength={100} placeholder="例如：上海" required /></label>
       <p className="muted">支持 md、txt、pdf、docx，最大 20 MB。扫描 PDF 需要先进行 OCR。</p>
       <p className="muted">请填写资料所属城市，用于精确过滤，不从文件名推断。</p>
       <button className="button primary" disabled={action.busy}>{action.busy ? "正在处理…" : "上传并建立向量索引"}</button>
-    </form>
+    </Form>
     <button className="button secondary" disabled={action.busy || !state.data?.items.length} onClick={() => action.run(async () => {
       const result = await api<{ success: boolean; items: AdminItem[] }>(`/admin/knowledge/${knowledgeId}/rebuild`, { method: "POST" });
       reload();
@@ -87,7 +88,7 @@ function KnowledgeDocuments({ knowledgeId, onChanged, onBusyChange, onCountsChan
     {state.data?.items.map(item => <div key={item.id} className="admin-detail-block stack">
       <strong>{String(item.name)}</strong><span>城市：{String(item.city || "未指定")} · 解析：{documentStatus[String(item.parse_status)] ?? String(item.parse_status)} · 向量索引：{documentStatus[String(item.index_status)] ?? String(item.index_status)} · {String(item.chunk_count)} 块</span>
       {!!item.error && <p className="notice error">{String(item.error)}</p>}
-      <form className="toolbar" onSubmit={event => {
+      <Form className="toolbar" onSubmit={event => {
         event.preventDefault();
         const city = String(new FormData(event.currentTarget).get("city") ?? "").trim();
         void action.run(async () => {
@@ -97,7 +98,7 @@ function KnowledgeDocuments({ knowledgeId, onChanged, onBusyChange, onCountsChan
           if (result.item.parse_status === "failed" || result.item.index_status === "failed") throw new Error(String(result.item.error));
         }, "文档城市已保存，向量索引已重建。");
       }}>
-        <label className="field">城市（必填）<input name="city" maxLength={100} defaultValue={String(item.city ?? "")} placeholder="例如：上海" required /></label>
+        <label className="field">城市（必填）<Input name="city" maxLength={100} defaultValue={String(item.city ?? "")} placeholder="例如：上海" required /></label>
         <button className="button secondary small" type="submit" disabled={action.busy}>保存城市并重建</button>
         <button className="button secondary small" type="button" aria-expanded={previewId === item.id} onClick={() => setPreviewId(previewId === item.id ? null : item.id)}>{previewId === item.id ? "收起内容" : "查看分块"}</button>
         <button className="button danger small" type="button" disabled={action.busy} onClick={() => {
@@ -105,7 +106,7 @@ function KnowledgeDocuments({ knowledgeId, onChanged, onBusyChange, onCountsChan
             await api(`/admin/documents/${item.id}`, { method: "DELETE" }); setPreviewId(null); reload();
           }, "文档已删除。");
         }}>删除文档</button>
-      </form>
+      </Form>
       {previewId === item.id && <DocumentPreview key={String(item.id) + String(item.updated_time)} documentId={String(item.id)} />}
     </div>)}
     {state.data?.items.length === 0 && <p className="empty-state">此知识库暂无文档。</p>}
@@ -204,63 +205,19 @@ export function UsersPage() {
 
 export function OrdersPage() {
   const [selected, setSelected] = useState<AdminItem | null>(null);
+  const [version, setVersion] = useState(0);
+  const [busy, setBusy] = useState(false);
   const detail = useAdminData<{ item: AdminItem }>(selected ? `/admin/orders/${selected.id}` : null);
-  const action = useAdminAction();
   const item = detail.data?.item;
-  const orderType = item?.order_type as OrderType;
-  const transport = orderType === "flight" || orderType === "train";
-  const hotel = orderType === "hotel";
-  const train = orderType === "train";
-  const orderDetail = item?.detail && typeof item.detail === "object" && !Array.isArray(item.detail)
-    ? item.detail as Record<string, unknown> : null;
-  const changeFields: FieldSpec[] = transport ? [
-    { name: train ? "new_train_id" : "new_flight_id", label: train ? "新火车产品 ID" : "新航班产品 ID", type: "number", required: true },
-    { name: "passengers", label: train ? "乘车人姓名" : "乘机人姓名", type: "textarea", help: "每行一位，也可用顿号分隔。留空沿用原名单。" },
-  ] : [
-    { name: "start_date", label: hotel ? "入住日期" : "取车日期", type: "date", required: true },
-    { name: "end_date", label: hotel ? "退房日期" : "还车日期", type: "date", required: true },
-    ...(hotel ? [
-      { name: "room_count", label: "房间数", type: "number" as const },
-      { name: "adult_count", label: "成人数", type: "number" as const },
-      { name: "child_count", label: "儿童数", type: "number" as const },
-      { name: "guest_names", label: "入住人姓名", type: "textarea" as const, help: "每行一位，也可用顿号分隔。留空沿用原名单。" },
-    ] : []),
-  ];
-  return <div className="admin-page-stack"><Panel title="全平台订单">
-    <ListPanel path="/admin/orders" title="全平台订单" selectedId={selected?.id} onSelect={setSelected}
+  return <div className="admin-page-stack admin-orders-page"><Panel title="全平台订单">
+    <ListPanel path="/admin/orders" refreshKey={version} title="全平台订单" selectedId={selected?.id} onSelect={setSelected}
       filters={[keywordFilter, { name: "user_id", label: "用户 ID", type: "number" },
         { name: "order_type", label: "订单类型", type: "select", options: [["", "全部类型"], ...Object.entries(orderTypeLabels)] },
         { name: "status", label: "状态", type: "select", options: [["", "全部状态"], ["1", "待审批"], ["2", "预订中"], ["3", "已确认"], ["4", "已取消"], ["5", "失败"]] }, ...dateFilters]}
       columns={[["order_no", "订单号"], ["username", "用户"], ["order_type", "类型"], ["total_amount", "金额"], ["status", "订单状态"], ["created_time", "创建时间"]]} />
-  </Panel><AdminDrawer open={selected !== null} title="订单详情" onClose={() => setSelected(null)}><Panel title={String(selected?.order_no ?? "业务详情")}>
+  </Panel><AdminDrawer open={selected !== null} title="订单详情" onClose={() => { if (!busy) setSelected(null); }}><Panel title={String(selected?.order_no ?? "业务详情")}>
     {detail.error && <p role="alert" className="notice error">{detail.error}</p>}{detail.loading && <p>正在加载…</p>}
-    {item ? <><div className="admin-order-summary"><StatusBadge status={item.status as number} />
-      <strong>{item.total_amount != null && Number.isFinite(Number(item.total_amount)) ? money(Number(item.total_amount)) : "金额暂未提供"}</strong></div>
-      <dl className="detail-grid">{orderDetailRows({ order_type: String(item.order_type),
-        detail: orderDetail,
-        booking_snapshot: item.booking_snapshot,
-      }).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-      <details className="admin-technical-details"><summary>更多订单与变更信息</summary><div className="stack">
-        <JsonDetail title="订单信息" value={{ order_no: item.order_no, user: item.user, total_amount: item.total_amount, detail: item.detail }} />
-        <JsonDetail title="变更申请" value={item.change_requests} />
-      </div></details><p className="muted">管理操作创建原用户的审批申请，通过后执行供应商操作。</p><div className="toolbar">
-      <button className="button danger" disabled={action.busy || ![1, 2, 3].includes(Number(item.status))} onClick={() => {
-        if (window.confirm("确认发起订单取消审批？")) void action.run(async () => {
-          await api(`/admin/orders/${item.id}/cancel-request`, { method: "POST" }); detail.reload();
-        }, "取消审批申请已创建。");
-      }}>申请取消</button>
-    </div>{action.feedback}
-      {Number(item.status) === 3 && !action.busy &&
-        <AdminForm key={item.id} label="订单变更申请" submitLabel="发起变更审批" fields={changeFields}
-          item={{
-            start_date: String(orderDetail?.checkin_date ?? orderDetail?.pickup_at ?? "").slice(0, 10),
-            end_date: String(orderDetail?.checkout_date ?? orderDetail?.return_at ?? "").slice(0, 10),
-          }}
-          onSave={async data => {
-            await api(`/admin/orders/${item.id}/update-request`, { method: "POST", body: JSON.stringify(orderUpdateBody(orderType, data)) });
-            detail.reload();
-          }} />}
-    </> : !detail.loading && <p>请先选择订单。</p>}
+    {item ? <AdminOrderEditor key={item.id} initialItem={item} onChanged={() => setVersion(value => value + 1)} onBusyChange={setBusy} /> : !detail.loading && <p>请先选择订单。</p>}
   </Panel></AdminDrawer></div>;
 }
 
