@@ -81,7 +81,7 @@
   .travel-passenger-row + .travel-passenger-row { padding-top: 12px; border-top: 1px solid var(--line); }
   .travel-passenger-row + .travel-passenger-row .travel-passenger-remove { top: 14px; }
 }
-.flow-timing { display: inline-flex; align-items: center; flex-shrink: 0; gap: 5px; margin-left: auto; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-muted); color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.flow-timing { flex-shrink: 0; margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .flow-timing + .flow-spinner { margin-left: 0; }
 .travel-sidebar { height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; border-left: 1px solid var(--line); background: var(--bg); padding: 0 20px 20px; }
 .travel-sidebar-heading h2 { font-size: 16px; font-weight: 600; }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Brain, Check, ChevronDown, Circle, Clock3, LoaderCircle, ShieldCheck, TriangleAlert } from "lucide-react";
+import { Brain, Check, ChevronDown, Circle, LoaderCircle, ShieldCheck, TriangleAlert } from "lucide-react";
 import type { FlowStep } from "../../lib/types";
 
 export function ResponseFlow({ steps, streaming, failed, startedAt, completedAt }: {
@@ -29,7 +29,7 @@ export function ResponseFlow({ steps, streaming, failed, startedAt, completedAt 
         <ChevronDown className="flow-chevron" size={15} aria-hidden="true" />
         <span className="flow-summary" role="status">{summary}</span>
         {startedAt != null && <span className="flow-timing" role="timer" aria-live="off" aria-label={`${streaming ? "已用时间" : "处理耗时"} ${duration}`}>
-          <Clock3 size={13} aria-hidden="true" />{`${streaming ? "已用" : "耗时"} ${duration}`}
+          {`${streaming ? "已用" : "耗时"} ${duration}`}
         </span>}
         {streaming && <LoaderCircle className="flow-spinner" size={15} aria-hidden="true" />}
       </summary>
