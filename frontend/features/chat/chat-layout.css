@@ -1,4 +1,8 @@
 /* 标题栏与正文共用同一分栏；收起时保留居中阅读宽度。 */
+/* 出行服务固定为一屏，滚动由消息区和会话列表各自承载。 */
+html:has(.is-chat-workspace),
+body:has(.is-chat-workspace) { height: 100%; overflow: clip; }
+.workspace:has(> .is-chat-workspace) { height: 100dvh; overflow: hidden; }
 .workspace-canvas { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .workspace-topbar-main { display: flex; align-items: center; justify-content: space-between; width: 100%; min-width: 0; gap: 12px; }
 .workspace-body.is-chat-workspace { --travel-panel-width: clamp(340px, 34%, 480px); height: 100dvh; min-height: 0; padding: 10px; }
@@ -81,8 +85,7 @@
   .travel-passenger-row + .travel-passenger-row { padding-top: 12px; border-top: 1px solid var(--line); }
   .travel-passenger-row + .travel-passenger-row .travel-passenger-remove { top: 14px; }
 }
-.flow-timing { flex-shrink: 0; margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.flow-timing + .flow-spinner { margin-left: 0; }
+.flow-timing { flex-shrink: 0; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .travel-sidebar { height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; border-left: 1px solid var(--line); background: var(--bg); padding: 0 20px 20px; }
 .travel-sidebar-heading h2 { font-size: 16px; font-weight: 600; }
 .travel-sidebar-heading > p,

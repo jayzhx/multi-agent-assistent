@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Button, Card, Form } from "antd";
 import { Select } from "../../components/select";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -79,11 +80,10 @@ export function OrderList() {
   }
   return (
     <div className="content-page">
-      <section className="panel order-list-panel">
+      <Card className="order-list-panel" styles={{ body: { padding: 0 } }}>
         <div className="toolbar order-toolbar">
-          <div className="filter-fields">
-            <label className="field compact-field">
-              服务类型
+          <Form component="div" layout="vertical" className="filter-fields">
+            <Form.Item label="服务类型" className="compact-field">
               <Select
                 aria-label="服务类型"
                 value={type}
@@ -96,9 +96,8 @@ export function OrderList() {
                   </option>
                 ))}
               </Select>
-            </label>
-            <label className="field compact-field">
-              订单状态
+            </Form.Item>
+            <Form.Item label="订单状态" className="compact-field">
               <Select
                 aria-label="订单状态"
                 value={status}
@@ -111,16 +110,15 @@ export function OrderList() {
                 <option value="4">已取消</option>
                 <option value="5">处理失败</option>
               </Select>
-            </label>
-          </div>
-          <button
-            className="button secondary"
+            </Form.Item>
+          </Form>
+          <Button
+            icon={<RefreshCw size={17} aria-hidden="true" />}
             disabled={loading}
             onClick={() => setRevision((value) => value + 1)}
           >
-            <RefreshCw size={17} aria-hidden="true" />
             刷新订单
-          </button>
+          </Button>
         </div>
         {error ? (
           <div className="inset">
@@ -219,7 +217,7 @@ export function OrderList() {
             onChange={(value) => change("page", String(value))}
           />
         )}
-      </section>
+      </Card>
     </div>
   );
 }

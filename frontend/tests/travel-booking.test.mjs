@@ -23,6 +23,22 @@ runInNewContext(compiled, {
   }[name] ?? requireComponent(name)),
 });
 
+test("查询候选使用组件库卡片，并保留来源、金额与预订入口", () => {
+  const result = {
+    search_id: "search", product_type: "train", queried_at: "2026-12-06T08:00:00Z",
+    expires_at: "2040-12-07T00:00:00Z", candidates: [{ candidate_id: "train", product_type: "train",
+      title: "G6054 深圳北→广州南", source_url: "https://example.com/train", price: "74.50",
+      price_basis: "per_person", bookable: true, blocking_reasons: [],
+      details: { train_no: "G6054", departure_station: "深圳北", arrival_station: "广州南", seat_type: "二等座" } }],
+  };
+  const html = renderToStaticMarkup(createElement(components.TravelResults, { result, now: 0 }));
+  assert.match(html, /ant-card/);
+  assert.match(html, /深圳北/);
+  assert.match(html, /74\.50/);
+  assert.match(html, /选择预订/);
+  assert.match(html, /https:\/\/example.com\/train/);
+});
+
 test("查询结果显示北京时间和精确查询时间", () => {
   const result = {
     search_id: "search", product_type: "hotel", queried_at: "2026-12-06T23:23:45Z",
@@ -112,8 +128,10 @@ test("酒店入住人逐条填写姓名，保留已有名单并提供增删入�
   assert.match(html, /添加入住人/);
   assert.match(html, /移除第 2 位入住人/);
   assert.doesNotMatch(html, /type="tel"/);
-  assert.match(html, /aria-label="增加房间数"/);
-  assert.match(html, /aria-label="减少每间成人数"/);
+  assert.match(html, /role="spinbutton"/);
+  assert.match(html, /name="room_count"/);
+  assert.match(html, /name="adult_count"/);
+  assert.match(html, /aria-valuemin="1"/);
 });
 
 test("机票草稿提供独立乘机人输入框，缺少姓名时不能提交", () => {

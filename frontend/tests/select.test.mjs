@@ -33,7 +33,7 @@ test("必填目的地保留空占位值，禁用与错误描述传递到交互�
   const html = renderSelect({ id: "destination", required: true, disabled: true, value: "",
     "aria-invalid": true, "aria-describedby": "destination-error", "aria-label": "目的地" },
     [["", "请选择目的地城市", true], ["广州", "广州"], ["深圳", "深圳"]]);
-  assert.match(html, /<button[^>]*disabled=""/);
+  assert.match(html, /<input[^>]*disabled=""/);
   assert.match(html, /aria-invalid="true"/);
   assert.match(html, /aria-describedby="destination-error"/);
   assert.match(html, /请选择目的地城市/);
@@ -48,4 +48,12 @@ test("全部筛选的空值保持可选，未受控表单保留初始默认值",
   assert.match(html, />HTTP \+ SSE</);
   const empty = renderSelect({ name: "type", value: "" }, [["", "全部类型"], ["hotel", "酒店"]]);
   assert.match(empty, /<option value="" selected="">全部类型<\/option>/);
+});
+
+test("下拉采用 Ant Design，仍可提交原有表单字段", () => {
+  const html = renderSelect({ name: "city", defaultValue: "深圳", filterable: true, "aria-label": "目的地" },
+    [["", "请选择城市", true], ["深圳", "深圳"], ["广州", "广州"]]);
+  assert.match(html, /ant-select/);
+  assert.match(html, /name="city"/);
+  assert.match(html, /<option value="深圳" selected="">深圳<\/option>/);
 });

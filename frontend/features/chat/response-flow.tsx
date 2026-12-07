@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Brain, Check, ChevronDown, Circle, LoaderCircle, ShieldCheck, TriangleAlert } from "lucide-react";
+import { Brain, Check, ChevronRight, Circle, LoaderCircle, ShieldCheck, TriangleAlert } from "lucide-react";
 import type { FlowStep } from "../../lib/types";
 
 export function ResponseFlow({ steps, streaming, failed, startedAt, completedAt }: {
@@ -20,20 +20,20 @@ export function ResponseFlow({ steps, streaming, failed, startedAt, completedAt 
   const displaySteps = [...new Map(steps.map((step) => [step.title, step])).values()];
   const active = [...displaySteps].reverse().find((step) => step.status === "running");
   const waiting = displaySteps.find((step) => step.status === "waiting");
-  const summary = failed ? "连接中断，请核对处理结果" : waiting ? waiting.title : streaming ? active?.title || "正在整理回复…" : `已完成 ${displaySteps.length} 个处理步骤`;
+  const summary = failed ? "连接中断，请核对处理结果" : waiting ? waiting.title : streaming ? active?.title || "正在整理回复…" : "";
   return (
     <details className="response-flow">
       <summary>
         <Brain size={17} aria-hidden="true" />
         <span className="flow-label">{streaming ? "正在处理" : "处理流程"}</span>
-        <ChevronDown className="flow-chevron" size={15} aria-hidden="true" />
-        <span className="flow-summary" role="status">{summary}</span>
         {startedAt != null && <span className="flow-timing" role="timer" aria-live="off" aria-label={`${streaming ? "已用时间" : "处理耗时"} ${duration}`}>
-          {`${streaming ? "已用" : "耗时"} ${duration}`}
+          {duration}
         </span>}
+        <ChevronRight className="flow-chevron" size={15} aria-hidden="true" />
         {streaming && <LoaderCircle className="flow-spinner" size={15} aria-hidden="true" />}
       </summary>
       <div className="flow-body">
+        {summary && <span className="flow-summary" role="status">{summary}</span>}
         <p className="flow-caption">本轮处理进度与服务调用摘要</p>
         {displaySteps.length ? <ol className="flow-steps">
           {displaySteps.map((step) => {

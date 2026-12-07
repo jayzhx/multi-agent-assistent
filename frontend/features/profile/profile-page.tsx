@@ -1,5 +1,7 @@
 "use client";
 
+import { Form, Input } from "../../components/form";
+
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { LogOut } from "lucide-react";
@@ -78,16 +80,16 @@ export function ProfilePage() {
       <section className="panel profile-section" aria-labelledby="profile-basic-title">
         <h2 id="profile-basic-title">基本信息</h2>
         <div className="profile-info-grid">
-          <form className="stack" onSubmit={saveProfile}>
+          <Form className="stack" onSubmit={saveProfile}>
             <label className="field">用户名
-              <input name="username" autoComplete="username" required maxLength={80} value={username} disabled={busy}
+              <Input name="username" autoComplete="username" required maxLength={80} value={username} disabled={busy}
                 onChange={event => { setUsername(event.target.value); setProfileFeedback(null); }} />
             </label>
             {profileFeedback && <Notice kind={profileFeedback.kind}>{profileFeedback.text}</Notice>}
             <button className="button primary profile-save" disabled={busy || !username.trim() || username.trim() === auth.user.username}>
               {pending === "profile" ? <Spinner label="正在保存" /> : "保存个人信息"}
             </button>
-          </form>
+          </Form>
           <dl className="profile-facts">
             <div><dt>角色</dt><dd>{auth.user.roles === 1 ? "管理员" : "普通用户"}</dd></div>
             <div><dt>账号状态</dt><dd>{auth.user.status === 1 ? "正常" : "已停用"}</dd></div>
@@ -97,18 +99,18 @@ export function ProfilePage() {
       </section>
       <section className="panel profile-section" aria-labelledby="profile-password-title">
         <h2 id="profile-password-title">修改密码</h2>
-        <form className="stack" onSubmit={savePassword}>
+        <Form className="stack" onSubmit={savePassword}>
           <div className="profile-password-fields">
             <label className="field">当前密码
-              <input name="current_password" type="password" autoComplete="current-password" required value={currentPassword} disabled={busy}
+              <Input name="current_password" type="password" autoComplete="current-password" required value={currentPassword} disabled={busy}
                 onChange={event => { setCurrentPassword(event.target.value); setPasswordFeedback(null); }} />
             </label>
             <label className="field">新密码
-              <input name="new_password" type="password" autoComplete="new-password" required minLength={6} placeholder="至少 6 位" value={newPassword} disabled={busy}
+              <Input name="new_password" type="password" autoComplete="new-password" required minLength={6} placeholder="至少 6 位" value={newPassword} disabled={busy}
                 onChange={event => { setNewPassword(event.target.value); setPasswordFeedback(null); }} />
             </label>
             <label className="field">确认新密码
-              <input name="confirm_password" type="password" autoComplete="new-password" required minLength={6} value={confirmPassword} disabled={busy}
+              <Input name="confirm_password" type="password" autoComplete="new-password" required minLength={6} value={confirmPassword} disabled={busy}
                 onChange={event => { setConfirmPassword(event.target.value); setPasswordFeedback(null); }} />
             </label>
           </div>
@@ -116,7 +118,7 @@ export function ProfilePage() {
           <button className="button primary profile-save" disabled={busy}>
             {pending === "password" ? <Spinner label="正在修改" /> : "修改密码"}
           </button>
-        </form>
+        </Form>
       </section>
       <section className="panel profile-section" aria-labelledby="profile-account-title">
         <div className="profile-account-actions">

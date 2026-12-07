@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { AntdRegistry } from "@ant-design/nextjs-registry";
+import { DesignProvider } from "../components/design-provider";
 import "./globals.css";
 import "./theme.css";
+import "./components.css";
 import "../components/select.css";
 import { AuthProvider } from "../features/auth/auth-provider";
 import { restoreTheme } from "../lib/theme";
@@ -23,7 +26,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: `(${restoreTheme.toString()})();` }} />
       </head>
       <body>
-        <AuthProvider>{children}</AuthProvider>
+        <AntdRegistry><DesignProvider><AuthProvider>{children}</AuthProvider></DesignProvider></AntdRegistry>
       </body>
     </html>
   );

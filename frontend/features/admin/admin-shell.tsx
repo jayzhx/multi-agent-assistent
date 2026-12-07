@@ -23,6 +23,7 @@ import { AuthForm } from "../auth/auth-form";
 import { ThemeToggle } from "../../components/theme-toggle";
 import { Brand } from "../../components/brand";
 import { AccountIdentity } from "../../components/account-identity";
+import { LocationBreadcrumb } from "../../components/location-breadcrumb";
 
 const registerDraft = createContext<(form: string, dirty: boolean) => void>(
   () => {},
@@ -182,17 +183,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
           <div className="admin-main">
             <div className="admin-topbar">
               <div className="admin-topbar-inner">
-                <p className="admin-breadcrumb">
-                  {currentTitle ? (
-                    <>
-                      <AdminLink href="/admin">管理后台</AdminLink>
-                      <span aria-hidden="true">/</span>
-                      {currentTitle}
-                    </>
-                  ) : (
-                    "管理后台"
-                  )}
-                </p>
+                <LocationBreadcrumb label="管理后台面包屑" root={<AdminLink href="/admin">管理后台</AdminLink>}
+                  current={currentTitle ?? "管理概览"} />
                 <div className="admin-topbar-actions"><ThemeToggle /></div>
               </div>
             </div>

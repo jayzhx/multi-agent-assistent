@@ -1,4 +1,6 @@
 "use client";
+
+import { Form, Input, TextArea } from "../../components/form";
 import { Select } from "../../components/select";
 
 import Link from "next/link";
@@ -267,7 +269,7 @@ export function OrderDetail({ id }: { id: string }) {
           if (!busy) setAction(null);
         }}
       >
-        {action && <form onSubmit={requestAction} className="stack" aria-busy={busy}>
+        {action && <Form onSubmit={requestAction} className="stack" aria-busy={busy}>
           <p className="muted">
             订单 {order.order_no} ·{" "}
             {money(order.total_amount)}
@@ -281,39 +283,39 @@ export function OrderDetail({ id }: { id: string }) {
               </Select>
             </label>}
             {useDraft ? <>
-              <label className="field">草稿 ID<input name="draft_id" required disabled={busy} /></label>
-              <label className="field">草稿版本<input name="draft_revision" type="number" min="1" step="1" required disabled={busy} /></label>
+              <label className="field">草稿 ID<Input name="draft_id" required disabled={busy} /></label>
+              <label className="field">草稿版本<Input name="draft_revision" type="number" min="1" step="1" required disabled={busy} /></label>
             </> : transport ? <>
               <label className="field">
                 {train ? "目标火车产品 ID" : "目标航班产品 ID"}
-                <input name={train ? "new_train_id" : "new_flight_id"} type="number" required min="1" step="1" disabled={busy} />
+                <Input name={train ? "new_train_id" : "new_flight_id"} type="number" required min="1" step="1" disabled={busy} />
                 <small>请从助手查询并保存的新草稿中核对产品 ID。</small>
               </label>
               <label className="field">
                 {train ? "乘车人姓名" : "乘机人姓名"}（可选）
-                <textarea name="passengers" rows={2} disabled={busy} />
+                <TextArea name="passengers" rows={2} disabled={busy} />
                 <small>每行一位，也可用顿号分隔。留空沿用原名单。</small>
               </label>
             </> : <>
               <label className="field">
                 {hotel ? "新入住日期" : "新取车日期"}
-                <input name="start_date" type="date" required disabled={busy}
+                <Input name="start_date" type="date" required disabled={busy}
                   defaultValue={String(detail.checkin_date ?? detail.pickup_at ?? "").slice(0, 10)} />
               </label>
               <label className="field">
                 {hotel ? "新退房日期" : "新还车日期"}
-                <input name="end_date" type="date" required disabled={busy}
+                <Input name="end_date" type="date" required disabled={busy}
                   defaultValue={String(detail.checkout_date ?? detail.return_at ?? "").slice(0, 10)} />
               </label>
               {hotel && <>
                 <div className="field-row">
-                  <label className="field">房间数（可选）<input type="number" name="room_count" min="1" max="99" step="1" disabled={busy} /></label>
-                  <label className="field">{order.booking_snapshot?.source === "rolling" ? "每间成人数（可选）" : "成人数（可选）"}<input type="number" name="adult_count" min="1" max="99" step="1" disabled={busy} /></label>
-                  <label className="field">{order.booking_snapshot?.source === "rolling" ? "每间儿童数（可选）" : "儿童数（可选）"}<input type="number" name="child_count" min="0" max="99" step="1" disabled={busy} /></label>
+                  <label className="field">房间数（可选）<Input type="number" name="room_count" min="1" max="99" step="1" disabled={busy} /></label>
+                  <label className="field">{order.booking_snapshot?.source === "rolling" ? "每间成人数（可选）" : "成人数（可选）"}<Input type="number" name="adult_count" min="1" max="99" step="1" disabled={busy} /></label>
+                  <label className="field">{order.booking_snapshot?.source === "rolling" ? "每间儿童数（可选）" : "儿童数（可选）"}<Input type="number" name="child_count" min="0" max="99" step="1" disabled={busy} /></label>
                 </div>
                 <label className="field">
                   入住人姓名（可选）
-                  <textarea name="guest_names" rows={2} disabled={busy} />
+                  <TextArea name="guest_names" rows={2} disabled={busy} />
                   <small>每行一位，也可用顿号分隔。留空沿用原名单。</small>
                 </label>
               </>}
@@ -340,7 +342,7 @@ export function OrderDetail({ id }: { id: string }) {
               {busy ? <Spinner label="正在提交" /> : "提交待确认申请"}
             </button>
           </div>
-        </form>}
+        </Form>}
       </Dialog>
     </div>
   );

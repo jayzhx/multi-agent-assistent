@@ -1,5 +1,7 @@
 "use client";
 
+import { Form, FormItem, Input } from "../../components/form";
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
@@ -125,21 +127,21 @@ export function AuthForm({
             <Spinner label="正在进入工作台" />
           ) : (
             <>
-              <form onSubmit={submit} className="stack auth-form">
-                <label className="field">
-                  用户名
-                  <input
+              <Form onSubmit={submit} className="stack auth-form">
+                <FormItem label="用户名" htmlFor="auth-username" required>
+                  <Input
                     name="username"
+                    id="auth-username"
                     autoComplete="username"
                     required
                     maxLength={80}
                     placeholder="请输入用户名"
                   />
-                </label>
-                <label className="field">
-                  密码
-                  <input
+                </FormItem>
+                <FormItem label="密码" htmlFor="auth-password" required>
+                  <Input
                     name="password"
+                    id="auth-password"
                     type="password"
                     autoComplete={
                       register ? "new-password" : "current-password"
@@ -148,7 +150,7 @@ export function AuthForm({
                     minLength={register ? 6 : undefined}
                     placeholder={register ? "至少 6 位密码" : "请输入密码"}
                   />
-                </label>
+                </FormItem>
                 {(error || authError || accessError) && <Notice>{error || authError || accessError}</Notice>}
                 <button className="button primary auth-submit" disabled={busy}>
                   {busy ? (
@@ -157,7 +159,7 @@ export function AuthForm({
                     <>{admin ? "登录管理后台" : register ? "创建账号" : "登录"}<ArrowRight size={17} aria-hidden="true" /></>
                   )}
                 </button>
-              </form>
+              </Form>
               <p className="auth-switch">
                 {admin ? "个人出行服务" : register ? "已有账号？" : "还没有账号？"}
                 <Link href={admin ? "/" : register ? "/login" : "/register"}>

@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useState } from "react";
+import { Card, Tag } from "antd";
 import { ArrowLeft, ChevronDown, Clock3, MapPin, Route, Utensils, BedDouble, Wallet, Plane, TrainFront } from "lucide-react";
 import { Notice, Spinner } from "../../components/ui";
 import { money } from "../../lib/format";
@@ -35,20 +36,20 @@ export function TravelPlanResult({ plan, onEdit }: { plan: TravelPlan; onEdit?: 
       <button type="button" className="text-button" onClick={onEdit}><ArrowLeft size={14} aria-hidden="true" />修改条件</button>
       <span className="trip-generated-label">方案已生成</span>
     </header>}
-    <section className="trip-overview" aria-label="方案总览">
+    <Card className="trip-overview" role="region" aria-label="方案总览">
       <p className="trip-eyebrow">{plan.request.origin} → {plan.request.destination}</p>
       <h3 tabIndex={-1} className="trip-result-title">{plan.title}</h3>
-      <div className="trip-facts"><span>{plan.request.days} 天</span><span>{plan.request.traveler_count} 人</span><span>总预算 {money(plan.request.budget)}</span></div>
+      <div className="trip-facts"><Tag>{plan.request.days} 天</Tag><Tag>{plan.request.traveler_count} 人</Tag><Tag>总预算 {money(plan.request.budget)}</Tag></div>
       <p>{plan.summary}</p>
       <div className="trip-estimate"><span>预计全员总费用<strong>{money(plan.budget.total)}</strong></span><small>约 {money(plan.budget.per_person)} / 人 · 估算</small></div>
-    </section>
+    </Card>
     <section className="trip-result-section"><h3><Route size={16} aria-hidden="true" />往返交通建议</h3><p>{plan.transport}</p>
       <div className="trip-transport-options">{(plan.transport_options ?? []).map(option => {
         const Icon = option.mode === "flight" ? Plane : TrainFront;
-        return <article className="trip-transport-option" key={option.mode}>
+        return <Card className="trip-transport-option" size="small" key={option.mode}>
           <header><Icon size={16} aria-hidden="true" /><strong>{option.mode === "flight" ? "航班建议" : "高铁建议"}</strong>{option.recommended && <span>优先推荐</span>}</header>
           <small>{plan.request.origin} → {plan.request.destination}</small><p>{option.advice}</p>
-        </article>;
+        </Card>;
       })}</div>
       {(plan.transport_options?.length ?? 0) > 0 && <p className="trip-transport-note">未指定出发日期，以上为交通方式建议；具体班次、直达或中转可行性、余票和票价请按日期查询。</p>}
     </section>

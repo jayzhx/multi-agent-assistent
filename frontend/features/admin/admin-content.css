@@ -143,6 +143,7 @@
 }
 
 .admin-list-toolbar {
+  --admin-filter-control-height: 36px;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
@@ -177,20 +178,37 @@
   color: var(--muted);
 }
 
-.admin-list-toolbar input,
+.admin-list-toolbar input.ant-input,
 .admin-list-toolbar select,
 .admin-list-toolbar .ui-select-trigger {
-  height: 36px;
-  min-height: 36px;
+  height: var(--admin-filter-control-height);
+  min-height: var(--admin-filter-control-height);
   padding: 6px 10px;
   border-radius: 6px;
   font-size: 13px;
   font-weight: 400;
 }
 
-.admin-filter-actions,
-.admin-filter-actions .button {
-  min-height: 36px;
+/* 筛选控件与操作按钮等高，避免下拉框继承大尺寸及行内基线留白。 */
+.admin-list-toolbar .app-select {
+  height: var(--admin-filter-control-height);
+  min-height: var(--admin-filter-control-height);
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.admin-list-toolbar .admin-field .ant-form-item-control-input {
+  min-height: var(--admin-filter-control-height);
+}
+
+.admin-list-toolbar .ant-form-item-control-input-content {
+  display: flex;
+}
+
+.admin-list-toolbar .admin-filter-actions,
+.admin-list-toolbar .admin-filter-actions .button {
+  height: var(--admin-filter-control-height);
+  min-height: var(--admin-filter-control-height);
 }
 
 .admin-filter-actions {
@@ -255,12 +273,10 @@
 }
 
 .admin-table .admin-cell-action {
+  width: 96px;
+  min-width: 96px;
   white-space: nowrap;
-}
-
-.admin-table .admin-cell-action {
-  text-align: right;
-  min-width: 80px;
+  text-align: center;
 }
 
 .admin-table .admin-cell-id,
@@ -277,6 +293,45 @@
 .admin-table .admin-cell-id {
   font-family: "Cascadia Code", Consolas, monospace;
   font-size: 12px;
+}
+
+/* 订单列表固定列宽比例，短字段居中，避免自动分配造成留白失衡。 */
+.admin-orders-page .admin-list-content .admin-table {
+  table-layout: fixed;
+  min-width: 1040px;
+}
+
+.admin-orders-page .admin-list-content .admin-table th:nth-child(1) { width: 26%; }
+.admin-orders-page .admin-list-content .admin-table th:nth-child(2) { width: 15%; }
+.admin-orders-page .admin-list-content .admin-table th:nth-child(3) { width: 12%; }
+.admin-orders-page .admin-list-content .admin-table th:nth-child(4) { width: 12%; }
+.admin-orders-page .admin-list-content .admin-table th:nth-child(5) { width: 12%; }
+.admin-orders-page .admin-list-content .admin-table th:nth-child(6) { width: 16%; }
+.admin-orders-page .admin-list-content .admin-table th:nth-child(7) { width: 7%; }
+
+.admin-orders-page .admin-list-content .admin-table :is(th, td) {
+  white-space: nowrap;
+}
+
+.admin-orders-page .admin-list-content .admin-table :is(th, td):is(:nth-child(3), :nth-child(5), :nth-child(6)) {
+  text-align: center;
+}
+
+.admin-orders-page .admin-list-content .admin-table .admin-cell-number {
+  text-align: left;
+}
+
+.admin-orders-page .admin-list-content .admin-table .admin-cell-action {
+  padding-inline: 12px;
+}
+
+.admin-orders-page .admin-list-content .admin-table .admin-user-cell > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.admin-orders-page .admin-list-content .admin-user-cell {
+  max-width: 100%;
 }
 
 .admin-user-cell {
@@ -327,6 +382,35 @@
   background: transparent;
   color: var(--text);
 }
+
+.admin-table .admin-cell-action .admin-detail-button {
+  padding-inline: 0;
+}
+
+/* 订单直接编辑原预订信息，控件沿用用户端的统一表单组件。 */
+.admin-order-form { gap: 20px; }
+.admin-order-form-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.admin-order-form-heading h3, .admin-order-people h4 { margin: 0; font-size: 15px; font-weight: 600; }
+.admin-order-form-heading .muted { font-size: 12px; }
+.admin-order-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.admin-order-form .ant-form-item { margin-bottom: 0; }
+.admin-order-form .ant-form-item-label { padding-bottom: 8px; }
+.admin-order-form :is(input.ant-input, textarea.ant-input) { font-size: 14px; }
+.admin-order-form :is(input.ant-input, .ant-input-number) { min-height: 44px; border-radius: 8px; }
+.admin-order-form .ant-input-number input { min-height: 42px; font-size: 14px; }
+.admin-order-form :is(input, textarea)[readonly], .admin-order-form .ant-input-number-readonly { background: var(--surface-muted); }
+.admin-order-people { display: grid; gap: 16px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; }
+.admin-order-person { display: flex; align-items: flex-end; gap: 12px; min-width: 0; }
+.admin-order-person > .ant-form-item { flex: 1; min-width: 0; }
+.admin-order-person > .icon-button { margin-bottom: 4px; flex-shrink: 0; }
+.admin-order-add { justify-self: start; }
+.admin-order-actions { display: flex; gap: 12px; padding-top: 18px; border-top: 1px solid var(--line); }
+.admin-order-actions > .button { min-width: 100px; }
+.admin-order-confirm { width: min(460px, calc(100% - 32px)); border-radius: 12px; }
+.admin-order-cancel-copy { display: flex; gap: 14px; padding-block: 20px; }
+.admin-order-cancel-copy p { margin: 0 0 8px; overflow-wrap: anywhere; }
+.admin-order-cancel-copy .muted { font-size: 13px; }
+.admin-order-cancel-icon { display: grid; place-items: center; flex-shrink: 0; width: 44px; height: 44px; border-radius: 50%; color: var(--danger); background: color-mix(in srgb, var(--danger) 9%, var(--surface)); }
 
 .admin-list-footer {
   min-height: 51px;
@@ -619,12 +703,18 @@
 }
 
 @media (max-width: 580px) {
+  .admin-order-fields { grid-template-columns: minmax(0, 1fr); }
+  .admin-order-person.with-phone { flex-wrap: wrap; }
+  .admin-order-person.with-phone > .ant-form-item { flex-basis: calc(100% - 52px); }
+  .admin-order-form-heading { align-items: flex-start; flex-direction: column; gap: 4px; }
+  .admin-order-form :is(input.ant-input, textarea.ant-input, .ant-input-number input) { font-size: 16px; }
   .admin-content { padding-block: 20px 32px; }
   .admin-panel { padding: 16px; gap: 18px; }
   .admin-resource-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .admin-resource-card { padding: 18px; }
   .admin-list-toolbar .admin-field:has(input[name="q"]) { flex-basis: 100%; }
-  .admin-list-toolbar input, .admin-list-toolbar select, .admin-list-toolbar .ui-select-trigger { height: 42px; min-height: 42px; font-size: 16px; }
+  .admin-list-toolbar { --admin-filter-control-height: 42px; }
+  .admin-list-toolbar input.ant-input, .admin-list-toolbar select, .admin-list-toolbar .ui-select-trigger, .admin-list-toolbar .app-select { font-size: 16px; }
   .admin-main .button, .admin-filter-actions .button { min-height: 40px; }
   .admin-filter-actions { flex: 1 0 100%; }
   .admin-view-switch { margin-left: auto; }

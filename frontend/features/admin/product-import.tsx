@@ -1,5 +1,7 @@
 "use client";
 
+import { Form, Input } from "../../components/form";
+
 import { useId, useRef, useState, type ChangeEvent } from "react";
 import { Dialog, Notice, Spinner } from "../../components/ui";
 import { api, ApiError, errorMessage } from "../../lib/api";
@@ -167,9 +169,9 @@ export function ProductsPage() {
       })}
     </ol>
     <Panel title="导入产品" description="选择 Excel → 预校验 → 确认入库并同步向量。已有产品编码会更新相应产品资料。">
-      <form className="stack" aria-label="产品文件预校验" onSubmit={event => { event.preventDefault(); void execute(true); }}>
+      <Form className="stack" aria-label="产品文件预校验" onSubmit={event => { event.preventDefault(); void execute(true); }}>
         <div className="field admin-field"><label htmlFor={id}>产品 Excel 文件</label>
-          <input ref={inputRef} id={id} type="file" accept=".xlsx" required disabled={busy} onChange={chooseFile} aria-describedby={id + "-help"} />
+          <Input ref={inputRef} id={id} type="file" accept=".xlsx" required disabled={busy} onChange={chooseFile} aria-describedby={id + "-help"} />
           <small className="muted" id={id + "-help"}>支持 .xlsx，最大 20 MB，每次最多 5000 条产品。保留模板的三张产品表和原有列名。</small>
         </div>
         {file && <p className="muted">已选择：{file.name}（{(file.size / 1024).toFixed(1)} KB）</p>}
@@ -181,7 +183,7 @@ export function ProductsPage() {
             if (inputRef.current) inputRef.current.value = "";
           }}>重置</button>
         </div><a className="button secondary" href="/product-import-template.xlsx" download>下载产品模板</a></div>
-      </form>
+      </Form>
     </Panel>
     {error && <Notice>{error}</Notice>}
     {!!issues.length && <Panel title="校验错误">

@@ -19,7 +19,7 @@ function renderFlow(steps, props = {}) {
   return renderToStaticMarkup(createElement(componentExports.ResponseFlow, { steps, ...props }));
 }
 
-test("多次查询只展示一条同名步骤，汇总按去重后的步骤计数", () => {
+test("多次查询只展示一条同名步骤，不再显示处理步骤计数", () => {
   const html = renderFlow([
     { id: "assistant-1", title: "酒店助手处理", status: "completed" },
     { id: "query-1", title: "查询酒店", status: "completed" },
@@ -31,7 +31,7 @@ test("多次查询只展示一条同名步骤，汇总按去重后的步骤计�
   assert.equal((html.match(/<li /g) ?? []).length, 3);
   assert.equal((html.match(/<span>酒店助手处理<\/span>/g) ?? []).length, 1);
   assert.equal((html.match(/<span>查询酒店<\/span>/g) ?? []).length, 1);
-  assert.match(html, /已完成 3 个处理步骤/);
+  assert.doesNotMatch(html, /已完成 \d+ 个处理步骤/);
 });
 
 test("重复步骤采用最近一次调用的状态，不保留旧的进行中状态", () => {
@@ -84,7 +84,7 @@ test("不同步骤保持首次出现的顺序，原始调用记录不被修改",
 test("处理完成后保留实际耗时，秒数达到一分钟时换算为分钟和秒", () => {
   for (const [duration, expected] of [[0, "0s"], [1000, "1s"], [59000, "59s"], [60000, "1min0s"], [62000, "1min2s"]]) {
     const html = renderFlow([], { startedAt: 100000, completedAt: 100000 + duration });
-    assert.ok(html.includes(`耗时 ${expected}`), `未显示预期耗时 ${expected}`);
+    assert.equal(html.match(/<span\b[^>]*role="timer"[^>]*>([^<]*)<\/span>/)?.[1], expected);
   }
 });
 
@@ -92,4 +92,16 @@ test("回复中断时仍显示已用时间，历史回复没有时间信息时�
   const failed = renderFlow([], { failed: true, startedAt: 100000, completedAt: 105000 });
   assert.match(failed, /耗时 5s/);
   assert.doesNotMatch(renderFlow([]), /耗时/);
+});
+
+test("耗时紧跟流程标题并显示右箭头，状态说明移入展开内容", () => {
+  const html = renderFlow([{ id: "query", title: "查询酒店", status: "running" }], {
+    streaming: true, startedAt: 100000, completedAt: 162000,
+  });
+  const header = html.match(/<summary>([\s\S]*?)<\/summary>/)?.[1] ?? "";
+  assert.equal(header.replace(/<[^>]+>/g, ""), "正在处理1min2s");
+  assert.match(header, /lucide-chevron-right/);
+  assert.ok(header.indexOf('role="timer"') < header.indexOf("lucide-chevron-right"));
+  assert.doesNotMatch(header, /查询酒店/);
+  assert.match(html, /role="status">查询酒店<\/span>/);
 });

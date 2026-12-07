@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { AdminShell } from "../../features/admin/admin-shell";
 import "../../features/admin/admin.css";
 import "../../features/admin/admin-content.css";
+import "../../features/admin/admin-overview.css";
 
 export const metadata: Metadata = {
   title: {

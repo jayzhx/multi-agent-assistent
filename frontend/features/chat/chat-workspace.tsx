@@ -1,5 +1,7 @@
 "use client";
 
+import { Form, TextArea } from "../../components/form";
+
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
@@ -18,6 +20,7 @@ import { useAuth } from "../auth/auth-provider";
 import { Dialog, Notice, Spinner } from "../../components/ui";
 import { MessageContent } from "./message-content";
 import { ResponseFlow } from "./response-flow";
+import { AssistantName } from "./assistant-name";
 import { useChatPanel } from "./chat-panel-provider";
 import { TravelSidebar } from "./travel-sidebar";
 import { useTravelPlanner } from "../travel-planning/use-travel-planner";
@@ -171,9 +174,8 @@ export function ChatWorkspace() {
                           user?.username.slice(0, 1)
                         )}
                       </span>
-                      <span className="message-author">
-                        {message.role === "assistant" ? "出行助手" : "你"}
-                      </span>
+                      {message.role === "assistant" ? <AssistantName running={!!message.streaming && !message.failed} />
+                        : <span className="message-author">你</span>}
                     </div>
                     <div className="message-bubble" aria-busy={message.streaming || undefined}>
                       {message.role === "assistant" && (message.streaming || !!message.steps?.length || message.startedAt != null) && (
@@ -203,11 +205,11 @@ export function ChatWorkspace() {
           <div ref={endRef} />
         </div>
         <div className="chat-composer-area">
-          <form className="chat-composer" onSubmit={submit}>
+          <Form className="chat-composer" onSubmit={submit}>
             <label className="sr-only" htmlFor="chat-draft">
               发送给出行助手的消息
             </label>
-            <textarea
+            <TextArea
               ref={inputRef}
               id="chat-draft"
               value={draft}
@@ -238,7 +240,7 @@ export function ChatWorkspace() {
                 <span>发送</span>
               </button>
             </div>
-          </form>
+          </Form>
           {workspace.messages.length === 0 && !workspace.loading && (
             <div className="chat-quick-start">
             <div className="suggestion-grid" aria-label="出行需求快捷入口">

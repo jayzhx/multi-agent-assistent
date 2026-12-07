@@ -1,5 +1,8 @@
 "use client";
 
+import { Form, Input, TextArea } from "../../components/form";
+import { Card, Checkbox } from "antd";
+
 import { Archive, Search } from "lucide-react";
 import {
   useEffect,
@@ -40,7 +43,7 @@ export function Panel({
 }) {
   const id = useId();
   return (
-    <section className="panel admin-panel stack" aria-labelledby={id}>
+    <Card className="admin-panel" role="region" aria-labelledby={id} styles={{ body: { display: "grid", gap: 20 } }}>
       <header className="admin-panel-heading">
         <div>
           <h2 className="section-heading" id={id}>
@@ -51,7 +54,7 @@ export function Panel({
         {actions && <div className="admin-panel-actions">{actions}</div>}
       </header>
       {children}
-    </section>
+    </Card>
   );
 }
 
@@ -139,7 +142,7 @@ export function TextField({
           </span>
         )}
       </label>
-      <input
+      <Input
         {...props}
         id={id}
         aria-describedby={help ? id + "-help" : undefined}
@@ -198,7 +201,7 @@ export function TextAreaField({
           </span>
         )}
       </label>
-      <textarea
+      <TextArea
         {...props}
         id={id}
         aria-describedby={help ? id + "-help" : undefined}
@@ -214,10 +217,7 @@ export function TextAreaField({
 
 export function CheckField({ label, name }: { label: string; name: string }) {
   return (
-    <label className="admin-checkbox">
-      <input type="checkbox" name={name} />
-      {label}
-    </label>
+    <Checkbox className="admin-checkbox" name={name}>{label}</Checkbox>
   );
 }
 
@@ -249,7 +249,7 @@ export function FilterBar({ children }: { children: ReactNode }) {
   }
 
   return (
-    <form
+    <Form
       className="admin-filter-form"
       onSubmit={applyFilters}
       onChange={(event) => {
@@ -278,7 +278,7 @@ export function FilterBar({ children }: { children: ReactNode }) {
           {status}
         </span>
       </div>
-    </form>
+    </Form>
   );
 }
 
@@ -385,7 +385,7 @@ export function DraftForm({
   }
 
   return (
-    <form
+    <Form
       ref={formRef}
       className="admin-draft-form"
       aria-label={label}
@@ -426,7 +426,7 @@ export function DraftForm({
           {result === "invalid" && "请检查必填项和输入格式。"}
         </span>
       </div>
-    </form>
+    </Form>
   );
 }
 

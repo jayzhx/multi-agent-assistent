@@ -1223,7 +1223,7 @@ details[open] > summary:after {
   font-size: 12px;
 }
 .flow-chevron { transition: transform 0.18s ease; }
-.response-flow[open] .flow-chevron { transform: rotate(180deg); }
+.response-flow[open] .flow-chevron { transform: rotate(90deg); }
 .flow-spinner { margin-left: auto; animation: spin 1s linear infinite; }
 .flow-body { padding: 8px 0 2px; }
 .flow-caption { font-size: 11px; margin: 0 0 12px; }

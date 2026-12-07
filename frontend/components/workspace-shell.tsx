@@ -10,7 +10,6 @@ import {
   House,
   Menu,
   MessageSquare,
-  PanelLeftClose,
   PanelRight,
   Route,
   Ticket,
@@ -24,6 +23,7 @@ import { Dialog, Notice, Spinner } from "./ui";
 import { ThemeToggle } from "./theme-toggle";
 import { Brand } from "./brand";
 import { AccountIdentity } from "./account-identity";
+import { LocationBreadcrumb } from "./location-breadcrumb";
 
 const links = [
   { href: "/", label: "首页", icon: House, tone: "blue" },
@@ -186,15 +186,9 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
             >
               <Menu size={20} aria-hidden="true" />
             </button>
-            {isChat ? <><MessageSquare size={17} className="desktop-only" aria-hidden="true" />
-              <h1 className="conversation-title" title={conversationTitle}>{conversationTitle}</h1></> : <><PanelLeftClose
-              size={17}
-              className="desktop-only"
-              aria-hidden="true"
-            />
-            <span>个人工作台</span>
-            <ChevronRight size={14} aria-hidden="true" />
-            <strong>{currentLabel}</strong></>}
+            <LocationBreadcrumb label="个人工作台面包屑" compactOnMobile={isChat}
+              root={<Link href={isChat ? "/travel" : "/"}>{isChat ? "出行服务" : "个人工作台"}</Link>}
+              current={isChat ? <h1 className="conversation-title" title={conversationTitle}>{conversationTitle}</h1> : currentLabel} />
           </div>
           <div className="workspace-topbar-actions"><ThemeToggle />
           {isChat && <button className="button secondary mobile-session-button" type="button" onClick={() => setSessionPickerOpen(true)}><MessageSquare size={16} aria-hidden="true" />会话</button>}

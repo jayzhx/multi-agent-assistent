@@ -1,10 +1,9 @@
 "use client";
 
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { Pagination as AntPagination } from "antd";
 import {
   AlertCircle,
-  ArrowLeft,
-  ArrowRight,
   Inbox,
   LoaderCircle,
   X,
@@ -108,31 +107,11 @@ export function Pagination({
   busy?: boolean;
   onChange: (page: number) => void;
 }) {
-  const pages = Math.max(1, Math.ceil(total / pageSize));
   return (
     <nav className="pagination" aria-label="列表分页">
       <span>共 {total} 条记录</span>
-      <div>
-        <button
-          className="button secondary small"
-          disabled={busy || page <= 1}
-          onClick={() => onChange(page - 1)}
-          aria-label="上一页"
-        >
-          <ArrowLeft size={16} aria-hidden="true" />
-        </button>
-        <span aria-live="polite">
-          {page} / {pages}
-        </span>
-        <button
-          className="button secondary small"
-          disabled={busy || page >= pages}
-          onClick={() => onChange(page + 1)}
-          aria-label="下一页"
-        >
-          <ArrowRight size={16} aria-hidden="true" />
-        </button>
-      </div>
+      <AntPagination current={page} pageSize={pageSize} total={total} disabled={busy}
+        showSizeChanger={false} responsive onChange={onChange} />
     </nav>
   );
 }

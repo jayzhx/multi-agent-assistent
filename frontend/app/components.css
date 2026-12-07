@@ -1,0 +1,297 @@
+/* 只调整内容区；左侧导航继续使用原有字体、布局与样式。 */
+.workspace-main,
+.admin-content,
+.auth-form-area,
+.dialog {
+  font-family: "Helvetica Neue", Helvetica, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1.65;
+}
+.workspace-main :is(.field, .compact-field),
+.admin-content .field,
+.dialog .field {
+  font-size: 14px;
+  font-weight: 500;
+  gap: 8px;
+}
+.workspace-main .message-markdown,
+.workspace-main .message.user .message-bubble {
+  font-size: 15px;
+  line-height: 1.85;
+}
+.workspace-main :is(.response-flow, .streaming-indicator) {
+  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+.workspace-main .page-description,
+.workspace-main .page-footnote,
+.workspace-main .back-link,
+.admin-content .muted {
+  font-size: 14px;
+}
+.app-form { min-width: 0; }
+.app-form .ant-form-item { min-width: 0; }
+.app-form .ant-form-item-label > label { font-weight: 500; }
+.app-form :is(.ant-input-number, .ant-picker),
+.ui-select > .app-select { width: 100%; min-width: 0; }
+.app-select .ant-select-input { min-height: 0; }
+.app-form :is(input.ant-input, textarea.ant-input) { font-family: inherit; font-size: 15px; }
+.app-form .ant-input-affix-wrapper > input.ant-input {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+}
+.app-form .ant-input-number input { min-height: 0; border: 0; background: transparent; }
+.app-form .ant-input-prefix,
+.app-form .ant-input-number-prefix,
+.app-select .ant-select-prefix { color: var(--muted); margin-inline-end: 10px; }
+.app-form .ant-input-number-suffix { color: var(--muted); margin-inline-start: 8px; }
+.app-form .ant-form-item-extra { padding-top: 6px; color: var(--muted); font-size: 13px; }
+.app-form .ant-form-item-explain-error { font-size: 13px; padding-top: 4px; }
+.app-form.auth-form { display: block; }
+.app-form.auth-form .auth-submit { margin-top: 8px; }
+.app-form.auth-form .notice { margin-bottom: 16px; }
+
+/* 表单使用统一的标签、控件尺寸与错误反馈。 */
+.trip-sidebar .trip-intro h3 { font-size: 19px; font-weight: 600; }
+.trip-sidebar .trip-intro { padding-block: 28px; }
+.trip-sidebar .trip-form fieldset { gap: 22px; }
+.trip-sidebar .trip-city-fields { gap: 22px; }
+.trip-sidebar .trip-number-fields { gap: 16px; }
+.trip-sidebar .trip-form .ant-form-item { margin-bottom: 0; }
+.trip-sidebar .trip-form .ant-form-item-label > label { font-size: 14px; }
+.trip-sidebar .trip-generate { width: 100%; min-height: 46px; font-weight: 600; }
+.trip-sidebar .trip-loading-hint { font-size: 13px; line-height: 1.7; }
+.trip-sidebar .trip-form-actions { margin-top: 26px; }
+.travel-booking-form .ant-input-number { width: 100%; }
+.travel-booking-form .travel-passenger-heading strong { font-size: 15px; }
+.travel-booking-form :is(.travel-booking-field, .travel-passenger-field) { font-size: 14px; }
+.travel-booking-form .travel-passenger-heading small { font-size: 13px; }
+.workspace-main .chat-composer textarea.ant-input { font-size: 15px; border: 0; box-shadow: none; background: transparent; }
+.admin-content .data-table { font-size: 14px; }
+.admin-content .data-table th { font-size: 13px; }
+.admin-content .admin-panel.ant-card { border-color: var(--line); box-shadow: none; }
+.admin-content .admin-field.ant-form-item { margin-bottom: 0; }
+
+/* 订单列表保留原有列与跳转，提高正文密度和金额层级。 */
+.workspace-main .order-list-panel.ant-card { overflow: hidden; border-color: var(--line); box-shadow: 0 2px 8px rgb(16 24 40 / 3%); }
+.workspace-main .order-toolbar { align-items: flex-end; padding: 24px; gap: 20px; }
+.workspace-main .order-toolbar .ant-form-item { margin-bottom: 0; min-width: 190px; }
+.workspace-main .order-list-head { font-size: 13px; font-weight: 500; }
+.workspace-main .order-item { padding-block: 20px; }
+.workspace-main .order-identity strong { font-size: 16px; font-weight: 600; }
+.workspace-main .order-identity span:not(.service-icon),
+.workspace-main .order-identity small { font-size: 13px; line-height: 1.6; }
+.workspace-main .order-dates { font-size: 14px; font-variant-numeric: tabular-nums; }
+.workspace-main .order-dates small { font-size: 13px; }
+.workspace-main .order-amount { font-size: 20px; font-weight: 600; letter-spacing: -0.4px; }
+.workspace-main .order-item > .badge { font-size: 13px; padding: 5px 10px; }
+.workspace-main .pagination { font-size: 13px; padding-block: 18px; }
+.workspace-main .pagination .ant-pagination { margin: 0; }
+
+/* 查询结果以卡片呈现，价格与操作统一放在底部。 */
+.travel-booking-section > h3 { font-size: 17px; font-weight: 600; }
+.travel-booking-section > .muted { font-size: 13px; }
+.travel-offer.ant-card { display: block; padding: 0; border-color: var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
+.travel-offer.ant-card .ant-card-head { min-height: 66px; padding-inline: 20px; border-color: var(--line); }
+.travel-offer.ant-card .ant-card-head-title { white-space: normal; padding-block: 16px; }
+.travel-offer.ant-card .ant-card-extra { flex-shrink: 0; padding-inline-start: 12px; }
+.travel-offer.ant-card .ant-card-body { display: grid; gap: 16px; padding: 20px; }
+.travel-offer-heading { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.travel-offer.ant-card h4 { font-size: 16px; line-height: 1.6; font-weight: 600; overflow-wrap: anywhere; }
+.travel-offer-icon { display: grid; place-items: center; flex-shrink: 0; width: 40px; height: 40px; border-radius: 10px; background: var(--primary-soft); color: var(--primary); }
+.travel-booking-details.ant-descriptions { display: block; margin: 0; }
+.travel-booking-details .ant-descriptions-item-label { color: var(--muted); font-size: 13px; padding-bottom: 4px; }
+.travel-booking-details .ant-descriptions-item-content { color: var(--text); font-size: 15px; font-weight: 500; overflow-wrap: anywhere; }
+.travel-offer .ant-card-body > .muted,
+.travel-offer .travel-booking-reasons { font-size: 13px; margin: 0; line-height: 1.7; }
+.travel-offer-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.travel-offer-price { min-width: 0; }
+.travel-offer-price strong { color: var(--primary); font-size: 25px; font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; letter-spacing: -0.5px; }
+.travel-offer-price span,
+.travel-offer-price small { color: var(--muted); font-size: 13px; }
+.travel-offer-footer .travel-booking-actions { gap: 16px; font-size: 13px; }
+.travel-offer-footer .travel-booking-actions > a { text-decoration: none; }
+.travel-offer-footer .ant-btn { min-width: 110px; }
+
+/* 旅行方案继续使用现有内容，只提升卡片和阅读层级。 */
+.trip-result .trip-overview.ant-card,
+.trip-result .trip-transport-option.ant-card { padding: 0; background: var(--surface); border-color: var(--line); }
+.trip-result .trip-overview .ant-card-body { padding: 20px; }
+.trip-result .trip-result-title { font-size: 20px; font-weight: 600; }
+.trip-result .trip-overview .ant-card-body > p:not(.trip-eyebrow) { font-size: 14px; line-height: 1.85; }
+.trip-result .trip-facts { gap: 8px; }
+.trip-result .trip-facts .ant-tag { font-size: 13px; margin: 0; padding: 3px 8px; }
+.trip-result .trip-transport-option .ant-card-body > header { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.trip-result .trip-transport-option .ant-card-body > header > span { margin-left: auto; color: var(--primary); font-size: 12px; }
+.trip-result .trip-transport-option .ant-card-body > small { display: block; margin-top: 8px; color: var(--muted); font-size: 13px; }
+.trip-result .trip-transport-option .ant-card-body > p { margin-top: 8px; font-size: 14px; line-height: 1.8; }
+.trip-result .trip-result-section > h3 { font-size: 16px; }
+.trip-result .trip-result-section > p,
+.trip-result .trip-stops > li,
+.trip-result .trip-stops > li > p,
+.trip-result .trip-stop-heading > strong,
+.trip-result .trip-day > summary > strong,
+.trip-result .trip-budget { font-size: 14px; }
+.trip-result .trip-stop-address,
+.trip-result .trip-stop-heading > span,
+.trip-result .trip-day-number,
+.trip-result .trip-section-note { font-size: 12px; }
+
+@media (max-width: 767px) {
+  .workspace-main .order-toolbar { padding: 18px 16px; align-items: stretch; }
+  .workspace-main .order-toolbar .filter-fields { flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .workspace-main .order-toolbar .ant-form-item { min-width: 0; }
+  .workspace-main .order-toolbar > .ant-btn { width: 100%; }
+  .workspace-main .order-item { padding-block: 18px; }
+  .workspace-main .order-amount { font-size: 19px; }
+  .workspace-main .pagination { flex-wrap: wrap; padding-inline: 16px; }
+  .travel-offer.ant-card .ant-card-head { padding-inline: 16px; }
+  .travel-offer.ant-card .ant-card-body { padding: 16px; }
+  .travel-offer.ant-card .ant-card-extra { display: none; }
+  .travel-offer-icon { width: 34px; height: 34px; }
+  .travel-offer.ant-card h4 { font-size: 15px; }
+  .travel-offer-footer { gap: 14px; }
+  .travel-offer-footer .travel-booking-actions { width: 100%; justify-content: space-between; }
+  .app-form :is(input.ant-input, textarea.ant-input, .ant-input-number-input) { font-size: 16px; }
+}
+.travel-draft.ant-card { display: block; padding: 0; border: 1px solid var(--line); background: var(--surface); overflow: hidden; }
+.travel-draft.ant-card > .ant-card-head { padding-inline: 20px; }
+.travel-draft.ant-card .ant-card-head-title { white-space: normal; padding-block: 18px; }
+.travel-draft.ant-card h3 { font-size: 16px; line-height: 1.6; margin: 0; }
+.travel-draft.ant-card > .ant-card-body { display: grid; gap: 18px; padding: 20px; }
+.app-form input[type="file"] { font-size: 14px; padding: 10px; }
+.app-form input[type="file"]::file-selector-button { font: inherit; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--text); padding: 7px 12px; margin-inline-end: 12px; cursor: pointer; }
+/* 内容区的辅助信息保持可读字号，导航菜单不参与覆盖。 */
+.workspace-main .button,
+.dialog .button { font-size: 14px; }
+.workspace-main .eyebrow,
+.workspace-main .detail-grid dt,
+.workspace-main .itinerary-facts,
+.workspace-main .itinerary-identity > small,
+.workspace-main .route-search-helper,
+.workspace-main .route-place-address,
+.trip-result .trip-eyebrow,
+.trip-result .trip-estimate small,
+.trip-result .trip-leg-toggle small { font-size: 13px; }
+.workspace-main .detail-grid dd,
+.workspace-main .notice,
+.workspace-main .empty-state p,
+.trip-result .trip-leg-toggle strong,
+.trip-result .trip-day-advice p,
+.trip-result .trip-tips li { font-size: 14px; }
+
+/* 用户消息与头像同行，避免标题行割裂气泡。 */
+.workspace-main .message.user .message-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 32px;
+  align-items: start;
+  column-gap: 10px;
+  max-width: min(86%, 760px);
+}
+.workspace-main .message.user .message-heading {
+  grid-column: 2;
+  grid-row: 1;
+  margin: 8px 0 0;
+}
+.workspace-main .message.user .message-avatar {
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  background: linear-gradient(145deg, var(--surface) 30%, color-mix(in srgb, var(--surface) 80%, #c4d8ff)) padding-box,
+    linear-gradient(140deg, #aed1f0, #cfc0ec 52%, #e8c6da) border-box;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 5%, transparent), 0 2px 6px rgb(15 23 42 / 6%);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  text-transform: uppercase;
+}
+.workspace-main .message.user .message-author {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.workspace-main .message.user .message-bubble {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+  padding: 12px 18px;
+  border: 0;
+  border-radius: 18px 6px 18px 18px;
+  background: color-mix(in srgb, var(--text) 5%, var(--surface));
+  color: var(--text);
+  line-height: 1.75;
+}
+[data-theme="dark"] .workspace-main .message.user .message-avatar {
+  background: linear-gradient(145deg, #202936, #292638) padding-box,
+    linear-gradient(140deg, #5d7d9a, #807198 52%, #a47d94) border-box;
+  color: var(--text);
+}
+@media (max-width: 767px) {
+  .workspace-main .message.user .message-content {
+    grid-template-columns: minmax(0, 1fr) 28px;
+    column-gap: 8px;
+    max-width: 100%;
+  }
+  .workspace-main .message.user .message-avatar { width: 28px; height: 28px; font-size: 12px; }
+  .workspace-main .message.user .message-bubble { padding: 11px 14px; border-radius: 16px 6px 16px 16px; }
+}
+
+/* 字符动效仅跟随当前消息的运行状态，历史回复保持静止。 */
+.workspace-main .assistant-name { font-size: 13px; font-weight: 500; line-height: 1.6; }
+.assistant-name-letters { display: inline-flex; align-items: baseline; }
+.assistant-name-letter { display: inline-block; }
+.workspace-main .assistant-name.is-running { color: var(--primary); }
+.workspace-main .assistant-name.is-running .assistant-name-letter {
+  animation: assistant-name-hop 1.4s ease-in-out infinite;
+}
+@keyframes assistant-name-hop {
+  0%, 28%, 100% { transform: translateY(0); }
+  14% { transform: translateY(-3px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace-main .assistant-name.is-running .assistant-name-letter { animation: none; transform: none; }
+}
+
+/* 两端面包屑共用固定行高，避免链接内边距造成文字基线错位。 */
+.app-location { display: flex; align-items: center; gap: 10px; min-width: 0; font-family: "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif; }
+.app-location-icon { display: grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 9px; color: var(--muted); background: var(--surface-muted); }
+.app-location > .ant-breadcrumb { min-width: 0; font-size: 14px; line-height: 20px; }
+.app-location .ant-breadcrumb ol { display: flex; align-items: center; flex-wrap: nowrap; gap: 0; min-width: 0; }
+.app-location .ant-breadcrumb ol > li { display: flex; align-items: center; flex-shrink: 0; height: 32px; min-width: 0; }
+.app-location .ant-breadcrumb ol > li:last-child { flex-shrink: 1; }
+.app-location .ant-breadcrumb .ant-breadcrumb-link { display: flex; align-items: center; min-width: 0; height: 32px; color: var(--muted); }
+.app-location .ant-breadcrumb a,
+.app-location .app-location-current { display: flex; align-items: center; height: 32px; min-width: 0; margin: 0; padding: 0 4px; border-radius: 6px; font-size: inherit; line-height: 20px; }
+.app-location .ant-breadcrumb a { color: var(--muted); text-decoration: none; }
+.app-location .ant-breadcrumb a:hover { color: var(--primary); background: var(--primary-soft); }
+.app-location .app-location-current { color: var(--text); font-weight: 600; }
+.app-location .ant-breadcrumb .ant-breadcrumb-separator { margin-inline: 8px; color: var(--muted); opacity: .65; }
+.workspace .workspace-topbar { height: 64px; min-height: 64px; }
+.workspace .workspace-topbar.conversation-topbar { height: 64px; min-height: 64px; }
+.workspace .topbar-breadcrumb { min-width: 0; }
+.workspace .topbar-breadcrumb > .app-location { flex: 1; }
+.workspace .workspace-topbar .theme-toggle { width: 34px; min-width: 34px; height: 34px; min-height: 34px; border-color: transparent; background: transparent; }
+.workspace .workspace-topbar .theme-toggle:hover { border-color: var(--line); background: var(--surface-muted); }
+.workspace .workspace-topbar.conversation-topbar .chat-panel-toggle { top: 50%; transform: translateY(-50%); }
+.workspace .conversation-topbar .conversation-title { min-width: 0; font-family: inherit; font-size: 14px; line-height: 20px; }
+@media (max-width: 767px) {
+  .app-location { gap: 6px; }
+  .app-location-icon { width: 28px; height: 28px; border-radius: 8px; }
+  .app-location > .ant-breadcrumb { font-size: 13px; }
+  .app-location .ant-breadcrumb .ant-breadcrumb-separator { margin-inline: 4px; }
+  .workspace .workspace-topbar,
+  .workspace .workspace-topbar.conversation-topbar { height: 60px; min-height: 60px; }
+  .workspace .conversation-topbar .conversation-title { font-size: 13px; }
+  .app-location-compact .ant-breadcrumb ol > li:first-child,
+  .app-location-compact .ant-breadcrumb .ant-breadcrumb-separator { display: none; }
+  .workspace .conversation-topbar .workspace-topbar-actions { gap: 4px; }
+}

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Input } from "@base-ui/react/input";
+import { Input } from "antd";
 import { Check, ShieldCheck, X } from "lucide-react";
 import { useWorkspace } from "../chat/workspace-provider";
 import { Dialog, Notice, Spinner } from "../../components/ui";

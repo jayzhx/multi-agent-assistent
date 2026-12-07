@@ -1,5 +1,7 @@
 "use client";
 
+import { Input } from "../../components/form";
+
 import { useEffect, useId, useRef, useState } from "react";
 import { Check, LoaderCircle, MapPin } from "lucide-react";
 import { api, errorMessage } from "../../lib/api";
@@ -53,7 +55,7 @@ export function PlaceInput({ label, value, onChange }: {
         {label}
         <span className="route-place-control">
           <MapPin size={17} aria-hidden="true" />
-          <input id={id} value={value.query} placeholder={`输入${label}，并选择地点`} maxLength={100}
+          <Input id={id} value={value.query} placeholder={`输入${label}，并选择地点`} maxLength={100}
             role="combobox" aria-autocomplete="list" aria-expanded={expanded}
             aria-controls={expanded ? `${id}-list` : undefined}
             aria-activedescendant={expanded && active >= 0 ? `${id}-option-${active}` : undefined}

@@ -1,9 +1,8 @@
 "use client";
 
 import { useId, useRef, useState, type FormEvent } from "react";
-import { Input } from "@base-ui/react/input";
-import { NumberField } from "@base-ui/react/number-field";
-import { Minus, Plus, X } from "lucide-react";
+import { Button, Card, Descriptions, Form, Input, InputNumber, Tag } from "antd";
+import { Hotel, Plane, Plus, TrainFront, X } from "lucide-react";
 import { parseNames, sourceHref, validPassengerPhone } from "../../lib/booking";
 import { dateTime, money, orderTypeLabels } from "../../lib/format";
 import type { BookingAction, BookingDetails, BookingDraft, TravelCandidate, TravelResultSet } from "../../lib/types";
@@ -46,15 +45,14 @@ function OfferDetails({ type, details }: { type: TravelCandidate["product_type"]
       ]
     : [
         [type === "flight" ? "航班号" : "车次", type === "flight" ? details.flight_no : details.train_no],
+        [type === "flight" ? "舱位" : "座席", type === "flight" ? details.cabin_class : details.seat_type],
         ["出发", type === "flight" ? details.departure_airport : details.departure_station],
         ["到达", type === "flight" ? details.arrival_airport : details.arrival_station],
         ["出发时间", details.scheduled_departure ? dateTime(details.scheduled_departure) : ""],
         ["到达时间", details.scheduled_arrival ? dateTime(details.scheduled_arrival) : ""],
-        [type === "flight" ? "舱位" : "座席", type === "flight" ? details.cabin_class : details.seat_type],
       ];
-  return <dl className="travel-booking-details">{fields.map(([label, value]) =>
-    detailText(value) ? <div key={String(label)}><dt>{String(label)}</dt><dd>{detailText(value)}</dd></div> : null,
-  )}</dl>;
+  return <Descriptions className="travel-booking-details" layout="horizontal" column={{ xs: 1, sm: 2 }} colon={false}
+    items={fields.filter(([, value]) => detailText(value)).map(([label, value]) => ({ key: String(label), label: String(label), children: detailText(value) }))} />;
 }
 
 export function TravelResults({ result, blocked, now, onAction, onRefine }: {
@@ -74,29 +72,36 @@ export function TravelResults({ result, blocked, now, onAction, onRefine }: {
       const amount = amountText(candidate.price);
       const canSelect = lookupRooms || (candidate.bookable && !!amount);
       const title = candidate.title;
-      return <article className="travel-offer" key={candidate.candidate_id} aria-label={title}>
-        <h4>{title}</h4>
+      const Icon = candidate.product_type === "hotel" ? Hotel : candidate.product_type === "flight" ? Plane : TrainFront;
+      const details = candidate.details;
+      const heading = candidate.product_type === "hotel" ? detailText(details.hotel_name) || title
+        : [detailText(details.train_no ?? details.flight_no),
+          [details.departure_station ?? details.departure_airport, details.arrival_station ?? details.arrival_airport].map(detailText).filter(Boolean).join(" → ")].filter(Boolean).join(" · ") || title;
+      return <Card className="travel-offer" role="article" key={candidate.candidate_id} aria-label={title}
+        title={<div className="travel-offer-heading"><span className="travel-offer-icon"><Icon size={21} aria-hidden="true" /></span><h4>{heading}</h4></div>}
+        extra={<Tag color="blue">{detailText(details.room_type ?? details.seat_type ?? details.cabin_class) || orderTypeLabels[candidate.product_type]}</Tag>}>
         <OfferDetails type={candidate.product_type} details={candidate.details} />
-        <p>{amount ? <><strong>{amount}</strong> / {priceBasis[candidate.price_basis]}</> : <strong>暂无明确报价</strong>}
-          {!amount && candidate.raw_price ? <span className="muted"> · {candidate.raw_price}</span> : null}</p>
         {candidate.quote_notice && <p className="muted">{candidate.quote_notice}</p>}
         {!!candidate.blocking_reasons.length && <ul className="travel-booking-reasons muted">
           {candidate.blocking_reasons.map((reason, index) => <li key={index}>{reason}</li>)}
         </ul>}
-        <div className="travel-booking-actions">
-          <SourceLink url={candidate.source_url} source={candidate.source ?? result.source} />
-          {canSelect && !expired ? <button className="button secondary" type="button" disabled={blocked || !!loadingCandidate} onClick={async () => {
+        <div className="travel-offer-footer">
+          <div className="travel-offer-price">{amount ? <><strong>{amount}</strong><span> / {priceBasis[candidate.price_basis]}</span></> : <strong>暂无明确报价</strong>}
+            {!amount && candidate.raw_price ? <small>{candidate.raw_price}</small> : null}</div>
+          <div className="travel-booking-actions"><SourceLink url={candidate.source_url} source={candidate.source ?? result.source} />
+          {canSelect && !expired ? <Button type="primary" disabled={blocked || !!loadingCandidate} loading={loadingCandidate === candidate.candidate_id} onClick={async () => {
             setLoadingCandidate(candidate.candidate_id);
             try {
               await onAction(lookupRooms ? `查看 ${title} 的房型` : `选择 ${title}`, {
                 type: "select", search_id: result.search_id, candidate_id: candidate.candidate_id,
               });
             } finally { setLoadingCandidate(""); }
-          }}>{loadingCandidate === candidate.candidate_id ? "正在查询…" : lookupRooms ? "查看房型" : "选择预订"}</button>
-            : <button className="button secondary" type="button" disabled={blocked}
-              onClick={() => onRefine(`请重新查询「${title}」的最新报价，我补充的条件是：`)}>补充查询条件</button>}
+          }}>{lookupRooms ? "查看房型" : "选择预订"}</Button>
+            : <Button disabled={blocked}
+              onClick={() => onRefine(`请重新查询「${title}」的最新报价，我补充的条件是：`)}>补充查询条件</Button>}
+          </div>
         </div>
-      </article>;
+      </Card>;
     })}
   </section>;
 }
@@ -185,8 +190,8 @@ export function BookingDraftForm({ draft, blocked, approvalsEnabled, now, onActi
     onRefine(`请重新查询「${hotel_name || draft.title}」的房型套餐，${stay}${room_count ?? 1}间房、${rolling ? "每间" : ""}${adult_count ?? 1}位成人、${child_count ?? 0}位儿童。想换的房型是：`);
   }
 
-  return <section className="travel-booking-section" aria-label={`${draft.title}的预订草稿`}>
-    <h3>{draft.title} · 预订草稿</h3>
+  return <Card className="travel-booking-section travel-draft" role="region" aria-label={`${draft.title}的预订草稿`}
+    title={<h3>{draft.title} · 预订草稿</h3>}>
     <OfferDetails type={draft.product_type} details={draft.details} />
     {draft.product_id != null && <p className="muted">产品 ID {draft.product_id} · 草稿 {draft.draft_id} · 版本 {draft.revision}</p>}
     <SourceLink url={draft.source_url} source={draft.source} />
@@ -195,7 +200,7 @@ export function BookingDraftForm({ draft, blocked, approvalsEnabled, now, onActi
       <button className="button secondary" type="button" disabled={blocked || !!running} onClick={reselectRoom}>重新选择房型</button>
     </div>}
     {draft.submitted ? <p role="status">草稿已提交审批。</p> : expired ? <p className="muted">报价已过期，请重新查询后选择。</p> : <>
-      <form className="travel-booking-form" onSubmit={save} onChange={() => { setDirty(true); setError(""); }} aria-busy={running === "update_draft"}>
+      <Form component={false} layout="vertical" disabled={disabled}><form className="travel-booking-form app-form" onSubmit={save} onChange={() => { setDirty(true); setError(""); }} aria-busy={running === "update_draft"}>
         <fieldset className="travel-booking-fields" disabled={disabled}>
           {hotel && <div className="travel-stay" role="group" aria-label="入住信息">
             <div className="travel-passenger-heading"><strong>入住信息</strong><small>{rolling ? "入住人数按每间房填写" : "请核对日期与入住人数"}</small></div>
@@ -206,14 +211,8 @@ export function BookingDraftForm({ draft, blocked, approvalsEnabled, now, onActi
                 const title = `${rolling && name !== "room_count" ? "每间" : ""}${label}`;
                 return <div className="travel-booking-field" key={name}>
                   <label htmlFor={`${formId}-${name}`}>{title}：</label>
-                  <NumberField.Root id={`${formId}-${name}`} name={name} min={min} max={99} step={1} smallStep={1} required disabled={disabled}
-                    defaultValue={Number(draft.details[name] ?? min)} onValueChange={() => { setDirty(true); setError(""); }}>
-                    <NumberField.Group className="travel-number-field">
-                      <NumberField.Decrement aria-label={`减少${title}`}><Minus size={14} aria-hidden="true" /></NumberField.Decrement>
-                      <NumberField.Input />
-                      <NumberField.Increment aria-label={`增加${title}`}><Plus size={14} aria-hidden="true" /></NumberField.Increment>
-                    </NumberField.Group>
-                  </NumberField.Root>
+                  <InputNumber id={`${formId}-${name}`} name={name} min={min} max={99} step={1} required disabled={disabled}
+                    defaultValue={Number(draft.details[name] ?? min)} onChange={() => { setDirty(true); setError(""); }} />
                 </div>;
               })}
               {rolling && <label className="travel-booking-field"><span>每间儿童年龄：</span>
@@ -251,7 +250,7 @@ export function BookingDraftForm({ draft, blocked, approvalsEnabled, now, onActi
         <div className="travel-booking-actions">
           <button className="button secondary" type="submit" disabled={disabled}>{running === "update_draft" ? "正在保存…" : "保存预订信息"}</button>
         </div>
-      </form>
+      </form></Form>
       {running === "update_draft" && <p className="muted" role="status">正在重新核对{rolling ? "Rolling" : "美团"}报价，请稍候。</p>}
       {draft.missing_fields.length > 0 && <p className="muted">待补充：{draft.missing_fields.map(field => missingLabels[field] ?? field).join("、")}</p>}
       <div className="travel-booking-actions">
@@ -261,5 +260,5 @@ export function BookingDraftForm({ draft, blocked, approvalsEnabled, now, onActi
         </button>
       </div>
     </>}
-  </section>;
+  </Card>;
 }

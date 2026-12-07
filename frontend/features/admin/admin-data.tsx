@@ -1,5 +1,8 @@
 "use client";
 
+import { Form, FormItem, Input, TextArea } from "../../components/form";
+import { Checkbox } from "antd";
+
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api, errorMessage } from "../../lib/api";
 import { adminCellLabel, dateTime, money, orderTypeLabels } from "../../lib/format";
@@ -55,7 +58,7 @@ export function useAdminAction() {
     } catch (error) { setMessage(errorMessage(error)); setFailed(true); }
     finally { locked.current = false; setBusy(false); }
   }
-  return { busy, run, feedback: message ? <p role={failed ? "alert" : "status"} className={"notice " + (failed ? "error" : "success")}>{message}</p> : null };
+  return { busy, run, clear: () => setMessage(""), feedback: message ? <p role={failed ? "alert" : "status"} className={"notice " + (failed ? "error" : "success")}>{message}</p> : null };
 }
 
 export function formatValue(value: unknown): string {
@@ -95,7 +98,7 @@ export function DataTable({ items, columns, onSelect, selectedId, label }: {
   const canLeave = useAdminCanLeave();
   return <div className="table-wrap admin-table-wrap" role="region" aria-label={label} tabIndex={0}>
     <table className="data-table admin-table" aria-label={label}>
-      <thead><tr>{columns.map(([key, label]) => <th scope="col" key={key} className={key === "total_amount" || /_count$/.test(key) ? "admin-cell-number" : undefined}>{label}</th>)}{onSelect && <th scope="col">操作</th>}</tr></thead>
+      <thead><tr>{columns.map(([key, label]) => <th scope="col" key={key} className={key === "total_amount" || /_count$/.test(key) ? "admin-cell-number" : undefined}>{label}</th>)}{onSelect && <th scope="col" className="admin-cell-action">操作</th>}</tr></thead>
       <tbody>{items.map(item => <tr key={item.id} aria-selected={item.id === selectedId}>
         {columns.map(([key]) => <td key={key} className={key === "total_amount" || /_count$/.test(key) ? "admin-cell-number" : key === "id" || /_id$/.test(key) ? "admin-cell-id" : /(?:_time|_at|last_checked)$/.test(key) ? "admin-cell-date" : undefined}>
           {key === "username" ? <span className="admin-user-cell"><span className="admin-user-avatar" aria-hidden="true">{formatValue(item[key]).slice(0, 1).toUpperCase()}</span><span>{formatValue(item[key])}</span></span> : <AdminValue item={item} column={key} />}
@@ -113,14 +116,13 @@ export function Field({ spec, defaultValue }: { spec: FieldSpec; defaultValue?: 
     : spec.type === "ids" ? (Array.isArray(defaultValue) ? defaultValue.join(", ") : "")
     : spec.type === "password" ? "" : String(defaultValue ?? "");
   const common = { id, name: spec.name, required: spec.required, readOnly: spec.readOnly, "aria-describedby": spec.help ? id + "-help" : undefined };
-  return <div className="field admin-field">
-    <label htmlFor={id}>{spec.label}{spec.required && " *"}</label>
-    {spec.type === "checkbox" ? <input {...common} type="checkbox" defaultChecked={Boolean(defaultValue)} />
+  return <FormItem className="admin-field" label={spec.label} htmlFor={id} required={spec.required}
+    extra={spec.help ? <small id={id + "-help"}>{spec.help}</small> : undefined}>
+    {spec.type === "checkbox" ? <Checkbox {...common} disabled={spec.readOnly} defaultChecked={Boolean(defaultValue)} />
       : spec.type === "select" ? <Select {...common} defaultValue={value}>{spec.options?.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select>
-      : spec.type === "textarea" || spec.type === "json" ? <textarea {...common} rows={spec.type === "json" ? 6 : 4} defaultValue={value} />
-      : <input {...common} type={spec.type === "ids" ? "text" : spec.type ?? "text"} defaultValue={value} autoComplete={spec.type === "password" ? "new-password" : undefined} />}
-    {spec.help && <small id={id + "-help"} className="muted">{spec.help}</small>}
-  </div>;
+      : spec.type === "textarea" || spec.type === "json" ? <TextArea {...common} rows={spec.type === "json" ? 6 : 4} defaultValue={value} />
+      : <Input {...common} type={spec.type === "ids" ? "text" : spec.type ?? "text"} defaultValue={value} autoComplete={spec.type === "password" ? "new-password" : undefined} />}
+  </FormItem>;
 }
 
 export function AdminForm({ label, fields, item = {}, onSave, submitLabel = "保存配置", children, actions }: {
@@ -154,10 +156,10 @@ export function AdminForm({ label, fields, item = {}, onSave, submitLabel = "保
       element.querySelectorAll<HTMLInputElement>('input[type="password"]').forEach(input => input.value = "");
     });
   }
-  return <form aria-label={label} className="stack" onSubmit={submit} onChange={() => markDirty()}>
+  return <Form aria-label={label} className="stack" onSubmit={submit} onChange={() => markDirty()}>
     <div className="admin-form-fields">{fields.map(spec => <Field key={spec.name} spec={spec} defaultValue={item[spec.name]} />)}</div>
     {children}{action.feedback}<div className="admin-form-actions"><button className="button primary admin-save-button" type="submit" disabled={action.busy}>{action.busy ? "处理中…" : submitLabel}</button>{actions}</div>
-  </form>;
+  </Form>;
 }
 
 export function ListPanel({ path, columns, filters = [], onSelect, selectedId, title, refreshKey = 0, resource }: {
@@ -176,10 +178,10 @@ export function ListPanel({ path, columns, filters = [], onSelect, selectedId, t
   const total = state.data?.pagination?.total ?? 0;
   const ResourceIcon = resource === "knowledge" ? BookOpen : resource === "agents" ? Bot : Plug;
   return <div className="stack admin-list-content">
-    <div className="admin-list-toolbar">{!!filters.length && <form className="admin-filter-fields" aria-label={title + "筛选"} onSubmit={search} onReset={() => { setQuery({}); setPage(1); }}>
+    <div className="admin-list-toolbar">{!!filters.length && <Form className="admin-filter-fields" aria-label={title + "筛选"} onSubmit={search} onReset={() => { setQuery({}); setPage(1); }}>
       {filters.map(spec => <Field key={spec.name} spec={spec} />)}
       <div className="admin-filter-actions"><button className="button secondary" type="submit"><Search size={16} aria-hidden="true" />查询</button><button className="button secondary admin-reset-button" type="reset">重置</button></div>
-    </form>}{resource && <div className="admin-view-switch" role="group" aria-label={title + "展示方式"}><button type="button" className="button icon-button" aria-label="卡片视图" aria-pressed={view === "cards"} onClick={() => setView("cards")}><LayoutGrid size={16} aria-hidden="true" /></button><button type="button" className="button icon-button" aria-label="列表视图" aria-pressed={view === "table"} onClick={() => setView("table")}><List size={16} aria-hidden="true" /></button></div>}</div>
+    </Form>}{resource && <div className="admin-view-switch" role="group" aria-label={title + "展示方式"}><button type="button" className="button icon-button" aria-label="卡片视图" aria-pressed={view === "cards"} onClick={() => setView("cards")}><LayoutGrid size={16} aria-hidden="true" /></button><button type="button" className="button icon-button" aria-label="列表视图" aria-pressed={view === "table"} onClick={() => setView("table")}><List size={16} aria-hidden="true" /></button></div>}</div>
     {state.error && <p className="notice error" role="alert">{state.error}</p>}
     {state.loading ? <p role="status" className="admin-list-loading">正在加载…</p> : state.data && (resource && view === "cards" ? state.data.items.length ? <div className="admin-resource-grid">{state.data.items.map(item => <article className="admin-resource-card" key={item.id} data-selected={item.id === selectedId}>
       <div className="admin-resource-heading"><span className="admin-resource-icon"><ResourceIcon size={22} aria-hidden="true" /></span><AdminValue item={item} column={resource === "knowledge" ? "status" : "enabled"} /></div>
