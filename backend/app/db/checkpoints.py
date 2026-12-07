@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from pathlib import Path
 import random
 import threading
+import zlib
 
 from langgraph.checkpoint.base import (
     WRITES_IDX_MAP, BaseCheckpointSaver, CheckpointTuple, get_checkpoint_id,
@@ -95,7 +96,13 @@ class PostgresCheckpointer(BaseCheckpointSaver):
         if row["format_version"] != 1:
             raise ValueError("不支持的检查点存储格式版本。")
         config = {"configurable": {key: row[key] for key in ("thread_id", "checkpoint_ns", "checkpoint_id")}}
-        checkpoint = self.serde.loads_typed((row["checkpoint_type"], bytes(row["checkpoint_data"])))
+        checkpoint_type = row["checkpoint_type"]
+        checkpoint_data = bytes(row["checkpoint_data"])
+        # 按记录标记解压，原有未压缩检查点继续使用原序列化格式。
+        if checkpoint_type.startswith("zlib:"):
+            checkpoint_type = checkpoint_type.removeprefix("zlib:")
+            checkpoint_data = zlib.decompress(checkpoint_data)
+        checkpoint = self.serde.loads_typed((checkpoint_type, checkpoint_data))
         parent = ({"configurable": {**config["configurable"], "checkpoint_id": row["parent_checkpoint_id"]}}
                   if row["parent_checkpoint_id"] else None)
         writes = [(task_id, item["channel"], self.serde.loads_typed((item["type"], base64.b64decode(item["data"]))))
@@ -146,6 +153,12 @@ class PostgresCheckpointer(BaseCheckpointSaver):
     def put(self, config, checkpoint, metadata, new_versions):
         configurable = config["configurable"]
         checkpoint_type, checkpoint_data = self.serde.dumps_typed(checkpoint)
+        # 大快照仅在压缩后更小时替换，减少每个节点完整状态的传输开销。
+        if len(checkpoint_data) >= 4096:
+            compressed_data = zlib.compress(checkpoint_data)
+            if len(compressed_data) < len(checkpoint_data):
+                checkpoint_type = "zlib:" + checkpoint_type
+                checkpoint_data = compressed_data
         args = (configurable["thread_id"], configurable.get("checkpoint_ns", ""), checkpoint["id"],
                 configurable.get("checkpoint_id"), checkpoint_type, checkpoint_data,
                 Jsonb(get_serializable_checkpoint_metadata(config, metadata)))
