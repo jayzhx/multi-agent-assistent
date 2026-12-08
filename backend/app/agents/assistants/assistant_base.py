@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from backend.app.core.settings import get_settings
 from langchain_openai import ChatOpenAI
 from langchain_core.tools import tool
+from backend.app.core.operation_audit import audit_assistant
 
 settings = get_settings()
 
@@ -25,6 +26,10 @@ class Assistant:
         self.agent_id = agent_id
 
     def __call__(self, state: State, config: Optional[RunnableConfig] = None):
+        with audit_assistant(self.agent_id or "unknown", config):
+            return self._invoke(state, config)
+
+    def _invoke(self, state: State, config: Optional[RunnableConfig] = None):
         runnable = self.runnable
         if self.agent_id:
             from backend.app.admin.runtime import assistant_runnable

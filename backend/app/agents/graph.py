@@ -298,9 +298,10 @@ def route_primary_assistant(state: State) -> Literal[
   tool_calls = state["messages"][-1].tool_calls
   if tool_calls:
       tool_name = tool_calls[0]["name"]
-      if tool_name == ToFlightBookingAssistant.__name__:
+      # 模型误用已知业务工具时，交由对应助手重新核对并执行。
+      if tool_name == ToFlightBookingAssistant.__name__ or all(call["name"] == "book_flight" for call in tool_calls):
           return "enter_update_flight"
-      elif tool_name == ToBookCarRental.__name__:
+      elif tool_name == ToBookCarRental.__name__ or all(call["name"] == "search_car_rentals" for call in tool_calls):
           return "enter_book_car_rental"
       elif tool_name == ToHotelBookingAssistant.__name__:
           return "enter_book_hotel"

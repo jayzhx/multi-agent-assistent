@@ -13,6 +13,7 @@ from backend.app.agents.graph import multi_agentic_graph
 from backend.app.core.logger import logger
 from backend.app.db.session_lock import SessionBusyError, session_lock
 from backend.app.core.humanloop_manager import APPROVAL_DISABLED_MESSAGE, approvals_enabled
+from backend.app.core.operation_audit import audit_error
 
 # 尝试加载会话与审批持久化能力
 try:
@@ -244,10 +245,13 @@ async def process_user_message(session_data, user_message, emit=None, booking_ac
                 return await save_graph_approval(session_data, snapshot, emit)
             return answer or "抱歉，我没有理解您的意思。您可以换一种说法吗？"
     except SessionBusyError as error:
+        audit_error(error)
         return str(error)
     except ValueError as error:
+        audit_error(error)
         return str(error)
-    except Exception:
+    except Exception as error:
+        audit_error(error)
         logger.exception("处理用户消息失败")
         if emit is not None:
             raise

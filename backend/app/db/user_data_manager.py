@@ -1,6 +1,6 @@
 import json
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 from psycopg.types.json import Jsonb
@@ -457,7 +457,10 @@ def clear_user_decision(session_id: str) -> None:
 def add_operation_log(session_id: str, log_entry: Dict[str, Any]) -> None:
     ensure_session(session_id)
     timestamp = log_entry.get("timestamp")
-    created_time = datetime.fromisoformat(timestamp) if timestamp else datetime.now()
+    created_time = datetime.fromisoformat(timestamp) if timestamp else datetime.now(timezone.utc)
+    if created_time.tzinfo is None:
+        # 兼容旧调用传入的北京时间，禁止由数据库连接时区解释本地时间。
+        created_time = created_time.replace(tzinfo=timezone(timedelta(hours=8)))
     with get_connection() as conn:
         with conn.cursor() as cursor:
             cursor.execute(
@@ -479,7 +482,8 @@ def add_operation_log(session_id: str, log_entry: Dict[str, Any]) -> None:
                 cursor.execute("SELECT user_id FROM user_sessions WHERE session_id=%s", (session_id,))
                 owner = cursor.fetchone()
                 audit(conn, owner[0] if owner else None, "runtime_error", "sessions", session_id,
-                      category="tool_error", result="failed", summary=log_entry.get("title", "运行错误"))
+                      category="tool_error", result="failed", summary=log_entry.get("title", "运行错误"),
+                      details={"session_id": session_id, "error": normalize_content(log_entry.get("content", ""))})
 
 
 def get_operation_log(session_id: str, limit: int = 50) -> List[Dict[str, Any]]:

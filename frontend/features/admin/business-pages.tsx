@@ -9,7 +9,7 @@ import { dateTime, orderTypeLabels } from "../../lib/format";
 import { AdminOrderEditor } from "./order-editor";
 import { AdminDrawer, AdminTabs, Panel } from "./admin-ui";
 import { useAdminCanLeave } from "./admin-shell";
-import { AdminForm, DataTable, JsonDetail, ListPanel, activeOptions, dateFilters, keywordFilter, save,
+import { AdminForm, DataTable, ListPanel, activeOptions, dateFilters, keywordFilter, save,
   useAdminAction, useAdminData, type AdminItem, type FieldSpec } from "./admin-data";
 
 const userStatusOptions: [string, string][] = [["1", "已启用"], ["2", "已停用"]];
@@ -221,16 +221,4 @@ export function OrdersPage() {
   </Panel></AdminDrawer></div>;
 }
 
-export function AuditPage() {
-  const [selected, setSelected] = useState<AdminItem | null>(null);
-  const detail = useAdminData<{ item: AdminItem }>(selected ? `/admin/audit/${selected.id}` : null);
-  return <div className="admin-page-stack"><Panel title="事件列表"><ListPanel path="/admin/audit" title="审计事件" onSelect={setSelected} selectedId={selected?.id}
-    filters={[...dateFilters, { name: "actor_id", label: "操作者 ID", type: "number" },
-      { name: "category", label: "事件类别", type: "select", options: [["", "全部类别"], ["configuration", "配置变更"], ["order", "订单操作"], ["approval", "审批"], ["tool_error", "工具错误"]] },
-      { name: "target_type", label: "对象类型" }, { name: "result", label: "执行结果", type: "select", options: [["", "全部结果"], ["success", "成功"], ["failed", "失败"]] }]}
-    columns={[["created_time", "时间"], ["actor_name", "操作者"], ["log_type", "类型"], ["action", "动作"], ["target_type", "对象类型"], ["target_id", "对象 ID"], ["result", "执行结果"], ["title", "标题"]]} />
-  </Panel><AdminDrawer open={selected !== null} title="事件详情" onClose={() => setSelected(null)}><Panel title="审计事件">{detail.error && <p className="notice error" role="alert">{detail.error}</p>}
-    {detail.data ? <div className="admin-details-grid"><JsonDetail title="业务事件" value={{ ...detail.data.item, details: undefined }} />
-      <JsonDetail title="变更前" value={(detail.data.item.details as Record<string, unknown> | null)?.before_data} /><JsonDetail title="变更后" value={(detail.data.item.details as Record<string, unknown> | null)?.after_data} /><JsonDetail title="上下文" value={detail.data.item.details} /></div>
-      : <p>{detail.loading ? "正在加载…" : "请先选择审计事件。"}</p>}</Panel></AdminDrawer></div>;
-}
+export { AuditPage } from "./audit-page";

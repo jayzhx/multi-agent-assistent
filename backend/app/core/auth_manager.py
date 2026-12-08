@@ -10,7 +10,7 @@ from psycopg import Connection, IntegrityError
 from backend.app.db.database import get_connection as get_database_connection
 from backend.app.core.settings import get_settings
 
-secret_key = os.environ.get("WEB_APP_SECRET_KEY", "dev-web-app-secret")
+secret_key = os.environ.get("AUTH_SIGNING_KEY") or os.environ.get("WEB_APP_SECRET_KEY", "dev-web-app-secret")
 serializer = URLSafeSerializer(secret_key, salt="travel-auth")
 settings = get_settings()
 

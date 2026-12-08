@@ -228,8 +228,12 @@ async def generate_plan(request: TravelPlanRequest) -> dict:
             return await _build_plan(request)
     except (HTTPException, AmapError):
         raise
-    except TimeoutError:
+    except TimeoutError as error:
+        from backend.app.core.operation_audit import audit_error
+        audit_error(error)
         raise HTTPException(504, "方案生成超时，请稍后重试。") from None
-    except Exception:
+    except Exception as error:
+        from backend.app.core.operation_audit import audit_error
+        audit_error(error)
         logger.exception("旅行方案生成失败")
         raise HTTPException(502, "旅行方案暂时无法生成，请稍后重试。") from None

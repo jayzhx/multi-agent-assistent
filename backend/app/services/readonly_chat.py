@@ -9,6 +9,7 @@ from backend.app.admin.runtime import assistant_runnable, tool_node
 from backend.app.agents import graph as agent_graph
 from backend.app.agents.assistants.primary_assistant import primary_assistant_runnable
 from backend.app.core.agent_policy import PRIMARY_READ_TOOLS
+from backend.app.core.operation_audit import audit_assistant
 from backend.app.db.database import get_connection
 from backend.app.db.user_data_manager import session_belongs_to_user
 
@@ -52,7 +53,8 @@ async def process_readonly_query(session_data, user_message, emit=None):
     tool_count = 0
     # 本轮消息与工具结果仅保存在局部上下文，绝不写入或恢复原业务图的检查点。
     for _ in range(4):
-        result = await runnable.ainvoke(state, config)
+        with audit_assistant("primary_assistant", config):
+            result = await runnable.ainvoke(state, config)
         calls = getattr(result, "tool_calls", [])
         if not calls:
             content = result.content

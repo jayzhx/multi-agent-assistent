@@ -1,6 +1,9 @@
 from fastapi import FastAPI, Request, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.exception_handlers import http_exception_handler, request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from datetime import date, datetime, timezone
 import uuid
 import asyncio
@@ -17,6 +20,7 @@ from backend.app.services.order_service import (
     query_user_orders,
 )
 from backend.app.core.settings import get_settings
+from backend.app.core.operation_audit import audit_context, audit_error, audit_operations, finish_audit, logger as audit_logger
 from backend.app.api.route_planning import create_router as create_route_planning_router
 from backend.app.api.travel_planning import create_router as create_travel_planning_router
 from backend.app.core.humanloop_manager import approvals_enabled
@@ -88,6 +92,26 @@ async def lifespan(app):
 
 
 app = FastAPI(lifespan=lifespan)
+app.middleware("http")(audit_operations)
+
+
+@app.exception_handler(StarletteHTTPException)
+async def audit_http_error(request, error):
+    context = audit_context.get()
+    if context is not None and not context.get("error_message"):
+        context["error_message"] = error.detail
+    return await http_exception_handler(request, error)
+
+
+@app.exception_handler(RequestValidationError)
+async def audit_validation_error(request, error):
+    context = audit_context.get()
+    if context is not None:
+        # 校验输入可能包含密码，审计仅保存字段路径与错误原因。
+        context["error_message"] = [{key: item[key] for key in ("loc", "msg", "type")} for item in error.errors()]
+    return await request_validation_exception_handler(request, error)
+
+
 initialize_auth_schema()
 
 from backend.app.admin.catalog import seed_catalog
@@ -274,6 +298,9 @@ async def register(register_payload: RegisterPayload):
 @app.post("/auth/login")
 async def login(auth_payload: AuthPayload):
     """Authenticate user and return login state."""
+    context = audit_context.get()
+    if context is not None:
+        context["attempted_account"] = auth_payload.username
     current_user = authenticate_user(auth_payload.username, auth_payload.password)
     if current_user is None:
         return JSONResponse(content={"error": "用户名或密码错误。"}, status_code=401)
@@ -318,6 +345,9 @@ async def update_current_profile(payload: ProfileUpdatePayload, current_user: di
         user = update_user_profile(current_user["id"], payload.username)
     except ValueError as error:
         return JSONResponse(content={"error": str(error)}, status_code=400)
+    context = audit_context.get()
+    if context is not None:
+        context.update(before_data=build_public_user(current_user), after_data=build_public_user(user))
     return {"user": build_public_user(user)}
 
 
@@ -415,6 +445,24 @@ async def delete_session_endpoint(
 
 
 async def process_chat_turn(session_data, chat_message, forward=None):
+    context = audit_context.get()
+    if context is not None:
+        context.update(chat_started=True, session_id=session_data["session_id"])
+    try:
+        return await _process_chat_turn(session_data, chat_message, forward)
+    except Exception as error:
+        audit_error(error)
+        raise
+    finally:
+        if context is not None:
+            try:
+                await asyncio.to_thread(finish_audit, context, ("chat", "sessions", session_data["session_id"], "chat"),
+                                        500 if context.get("error_message") else 200)
+            except Exception:
+                audit_logger.exception("记录对话审计失败")
+
+
+async def _process_chat_turn(session_data, chat_message, forward=None):
     """为两个聊天入口收集本轮卡片并保存会话历史。"""
     steps = {}
     result_sets = {}

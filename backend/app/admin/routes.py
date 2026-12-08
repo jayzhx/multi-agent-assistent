@@ -265,22 +265,38 @@ async def create_order_request(order_id, operation, request, actor):
 @router.get("/audit")
 def list_audit(actor_id: int | None = None, category: str = "", target_type: str = "", target_id: str = "", result: str = "",
                date_from: date | None = None, date_to: date | None = None,
+               q: str = Query("", max_length=200),
                page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100)):
+    if date_from and date_to and date_from > date_to:
+        raise HTTPException(422, "开始日期不能晚于结束日期。")
+    # date 必须先转为无时区的 timestamp，再按北京时间换算为实际时刻。
+    where = """a.log_type='audit'
+        AND (%s::bigint IS NULL OR a.actor_id=%s) AND (%s='' OR a.details->>'category'=%s)
+        AND (%s='' OR a.target_type=%s) AND (%s='' OR a.target_id=%s) AND (%s='' OR a.result=%s)
+        AND (%s::date IS NULL OR a.created_time >= (%s::date::timestamp AT TIME ZONE 'Asia/Shanghai'))
+        AND (%s::date IS NULL OR a.created_time < ((%s::date + 1)::timestamp AT TIME ZONE 'Asia/Shanghai'))
+        AND (%s='' OR concat_ws(' ',a.title,a.action,a.target_id,a.actor_id::text,u.username,
+            a.details->>'actor_name',a.details->>'attempted_account',a.details->>'error',a.details->>'error_message',
+            a.details->>'parameters',a.details->>'assistant_ids',a.details->>'tool_calls',a.session_id,a.request_id) ILIKE %s)"""
+    keyword = q.strip()
+    params = (actor_id, actor_id, category, category, target_type, target_type, target_id, target_id,
+              result, result, date_from, date_from, date_to, date_to, keyword, "%" + keyword + "%")
+    source = "FROM operation_log a LEFT JOIN users u ON u.id=a.actor_id WHERE " + where
     with get_connection(rows_as_dict=True) as conn:
-        rows = conn.execute("""SELECT a.*,u.username AS actor_name FROM operation_log a LEFT JOIN users u ON u.id=a.actor_id
-            WHERE (%s::bigint IS NULL OR actor_id=%s) AND (%s='' OR a.details->>'category'=%s) AND (%s='' OR target_type=%s)
-            AND (%s='' OR target_id=%s) AND (%s='' OR result=%s)
-            AND (%s::date IS NULL OR a.created_time >= %s::date AT TIME ZONE 'Asia/Shanghai')
-            AND (%s::date IS NULL OR a.created_time < (%s::date + 1) AT TIME ZONE 'Asia/Shanghai')
-            ORDER BY a.id DESC""", (actor_id, actor_id, category, category, target_type, target_type, target_id, target_id,
-                                    result, result, date_from, date_from, date_to, date_to)).fetchall()
-    return paginate(rows, page, page_size)
+        summary = conn.execute("""SELECT count(*) AS total, count(*) FILTER (WHERE a.result='success') AS success,
+            count(*) FILTER (WHERE a.result='failed') AS failed """ + source, params).fetchone()
+        rows = conn.execute("SELECT a.*,COALESCE(NULLIF(a.details->>'actor_name',''),u.username) AS actor_name " + source +
+                            " ORDER BY a.created_time DESC,a.id DESC LIMIT %s OFFSET %s",
+                            (*params, page_size, (page - 1) * page_size)).fetchall()
+    return {"items": rows, "pagination": {"total": summary["total"], "page": page, "page_size": page_size}, "summary": summary}
 
 
 @router.get("/audit/{event_id}")
 def audit_detail(event_id: int):
     with get_connection(rows_as_dict=True) as conn:
-        row = conn.execute("SELECT * FROM operation_log WHERE id=%s", (event_id,)).fetchone()
+        row = conn.execute("""SELECT a.*,COALESCE(NULLIF(a.details->>'actor_name',''),u.username) AS actor_name
+            FROM operation_log a LEFT JOIN users u ON u.id=a.actor_id WHERE a.id=%s AND a.log_type='audit'""",
+                           (event_id,)).fetchone()
     if not row:
         raise HTTPException(404, "审计事件不存在。")
     return {"item": row}

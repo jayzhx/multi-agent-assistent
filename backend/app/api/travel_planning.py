@@ -6,6 +6,7 @@ from pydantic import ValidationError
 
 from backend.app.db.saved_travel_plans import get_saved_travel_plan, list_saved_travel_plans, save_travel_plan
 from backend.app.integrations.amap import AmapError
+from backend.app.core.operation_audit import audit_context
 from backend.app.schemas.travel_planning import SaveTravelPlanRequest, TravelPlanRequest
 from backend.app.services.travel_planning import generate_plan, supported_cities
 
@@ -19,8 +20,15 @@ def create_router(require_user: Callable) -> APIRouter:
 
     @router.post("/plans")
     async def plans(payload: TravelPlanRequest):
+        context = audit_context.get()
+        if context is not None:
+            context["parameters"] = payload.model_dump()
+            context["summary"] = f"生成旅行方案 · {payload.origin} → {payload.destination}（{payload.days}天）"
         try:
-            return await generate_plan(payload)
+            result = await generate_plan(payload)
+            if context is not None:
+                context["output"] = {"title": result.get("title", "")}
+            return result
         except AmapError as error:
             raise HTTPException(error.status, str(error)) from None
 

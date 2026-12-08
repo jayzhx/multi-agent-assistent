@@ -33,6 +33,13 @@ def create_entry_node(assistant_name: str, new_dialog_state: str) -> Callable:
         
         if hasattr(last_message, 'tool_calls') and last_message.tool_calls:
             for tool_call in last_message.tool_calls:
+                recovery_instructions = ""
+                if tool_call["name"] in {"search_car_rentals", "book_flight"}:
+                    recovery_instructions = (
+                        "上方业务工具调用尚未执行，本条消息仅表示任务转交。请结合原调用参数和用户需求重新处理。"
+                        "查询成功返回空结果后才能说明没有可用产品；查询失败时应明确说明查询未完成。"
+                        "预订前必须核对报价和用户确认，并通过已有审批流程提交。"
+                    )
                 tool_messages.append(
                     ToolMessage(
                         content=(
@@ -40,7 +47,7 @@ def create_entry_node(assistant_name: str, new_dialog_state: str) -> Callable:
                             f"用户的诉求尚未满足，请使用提供的工具继续协助用户。请记住，你当前扮演的是 {assistant_name}，"
                             "预订、修改或其他操作只有在成功调用对应工具后才算真正完成。"
                             "如果用户改变主意，或需要处理其他类型的任务，请调用 CompleteOrEscalate，将控制权交还给主助手。"
-                            "不要特别说明你的身份，只需继续以该助手的身份代理处理即可。"
+                            "不要特别说明你的身份，只需继续以该助手的身份代理处理即可。" + recovery_instructions
                         ),
                         tool_call_id=tool_call["id"],
                     )

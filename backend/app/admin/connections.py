@@ -138,12 +138,13 @@ async def check_mcp(connection_id, actor_id, *, sync=False):
                     WHERE resource_type='tools' AND data->>'mcp_id'=%s AND NOT(id=ANY(%s))""", (connection_id, ids))
         status = {"runtime_status": "connected", "last_checked": datetime.now(timezone.utc).isoformat(),
                   "last_error": "", "tool_count": len(discovered)}
-        save_resource("mcp", status, actor_id, connection_id)
+        save_resource("mcp", status, actor_id, connection_id, audit_action="sync_tools" if sync else "test_connection")
         return {"success": True, "tools": discovered, "duration_ms": round((time.monotonic() - start) * 1000)}
     except (httpx.HTTPError, ValueError, KeyError) as error:
         message = str(error) if isinstance(error, ValueError) else f"MCP 连接失败（{type(error).__name__}），请检查地址、协议和凭据。"
         save_resource("mcp", {"runtime_status": "failed", "last_error": message,
-                      "last_checked": datetime.now(timezone.utc).isoformat()}, actor_id, connection_id)
+                      "last_checked": datetime.now(timezone.utc).isoformat()}, actor_id, connection_id,
+                      audit_action="sync_tools" if sync else "test_connection", audit_result="failed")
         return {"success": False, "error_message": message}
 
 

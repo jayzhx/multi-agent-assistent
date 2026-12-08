@@ -1,0 +1,72 @@
+name: multi-agent-assistent
+
+x-backend: &backend
+  image: multi-agent-assistent-backend:production
+  build:
+    context: .
+    dockerfile: deploy/Dockerfile.backend
+    args:
+      PYTHON_IMAGE: ${PYTHON_IMAGE:-python:3.12-slim-bookworm}
+      NODE_IMAGE: ${NODE_IMAGE:-node:22-bookworm-slim}
+  env_file:
+    - .env.production
+  restart: unless-stopped
+  init: true
+  mem_limit: 768m
+  networks:
+    - default
+    - postgres
+    - qdrant
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+services:
+  backend:
+    <<: *backend
+
+  frontend:
+    image: multi-agent-assistent-frontend:production
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.frontend
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:-node:22-bookworm-slim}
+        API_INTERNAL_URL: http://backend:8001
+        NEXT_PUBLIC_API_BASE_URL: /api
+    environment:
+      API_INTERNAL_URL: http://backend:8001
+    ports:
+      - "127.0.0.1:8150:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    init: true
+    mem_limit: 384m
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  feishu:
+    <<: *backend
+    profiles: [feishu]
+    command: [python, -m, backend.app.integrations.feishu.long_connection]
+    mem_limit: 384m
+    healthcheck:
+      disable: true
+    depends_on:
+      backend:
+        condition: service_healthy
+
+networks:
+  postgres:
+    external: true
+    name: devflow-postgres_default
+  qdrant:
+    external: true
+    name: qdrant_default

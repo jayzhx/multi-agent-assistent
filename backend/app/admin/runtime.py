@@ -9,6 +9,7 @@ from backend.app.admin.storage import audit, get_resource, resource_list
 from backend.app.db.database import get_connection
 from backend.app.core.settings import get_settings
 from backend.app.core.agent_policy import PRIMARY_READ_TOOLS, agent_tool_allowed
+from backend.app.core.operation_audit import audit_context
 
 
 def schema_model(schema, name="McpArguments"):
@@ -192,7 +193,6 @@ def tool_node(original_tools, *, read_only=False):
     from backend.app.core.logger import logger
 
     def execute(state, config):
-        started = time.monotonic()
         calls = state["messages"][-1].tool_calls
         node = config.get("metadata", {}).get("langgraph_node", "")
         agent_id = node.removesuffix("_safe_tools").removesuffix("_sensitive_tools")
@@ -207,6 +207,7 @@ def tool_node(original_tools, *, read_only=False):
         booking_drafts = dict(state.get("booking_drafts", {}))
         search_count = state.get("knowledge_search_count", 0)
         for call in calls:
+            started = time.monotonic()
             try:
                 if read_only and call["name"] not in PRIMARY_READ_TOOLS:
                     raise ValueError("待审批期间仅支持 FAQ、订单和待审批只读查询。")
@@ -234,14 +235,27 @@ def tool_node(original_tools, *, read_only=False):
             except Exception as error:
                 message = ToolMessage(content=f"工具执行失败：{error}", name=call["name"],
                                       tool_call_id=call["id"], status="error")
+            failed = getattr(message, "status", "success") == "error"
+            if failed and call["name"].startswith("search_"):
+                message = message.copy(update={"content": str(message.content) +
+                    "\n查询未完成，请如实说明查询失败；只有查询成功返回空结果时才能说明没有可用产品或资料。"})
             results.append(message)
             try:
+                from backend.app.admin.catalog import WRITE_TOOLS
+                context = audit_context.get()
+                if context is not None:
+                    context.setdefault("tool_calls", []).append({"name": call["name"], "agent_id": agent_id,
+                                                                "parameter_fields": sorted(call.get("args", {})),
+                                                                "result": "failed" if failed else "success"})
+                details = {"agent_id": agent_id, "session_id": config.get("configurable", {}).get("thread_id"),
+                           "parameter_fields": sorted(call.get("args", {})), "tool_call_id": call["id"],
+                           "duration_ms": round((time.monotonic() - started) * 1000)}
+                if failed:
+                    details["error"] = str(message.content)[:2000]
                 with get_connection() as conn:
-                    failed = getattr(message, "status", "success") == "error"
                     audit(conn, config.get("configurable", {}).get("user_id"), "invoke_tool", "tools", call["name"],
-                          result="failed" if failed else "success", category="tool_error" if failed else "configuration",
-                          details={"agent_id": agent_id, "session_id": config.get("configurable", {}).get("thread_id"),
-                                   "duration_ms": round((time.monotonic() - started) * 1000)})
+                          result="failed" if failed else "success", category="tool_error" if failed else "order" if call["name"] in WRITE_TOOLS else "chat",
+                          details=details)
             except Exception:
                 # 审计失败不能覆盖已经执行的工具结果，否则重试可能重复操作。
                 logger.exception("保存工具审计失败")

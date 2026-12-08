@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
 
 from backend.app.core.settings import get_settings
+from backend.app.core.operation_audit import audit_context
 from backend.app.integrations.amap import AmapError, proxy_sdk_resource
 from backend.app.services.route_planning import Mode, plan_route, search_places
 
@@ -42,6 +43,9 @@ def create_router(require_user: Callable) -> APIRouter:
     @router.get("/route-planning/places")
     async def places(keywords: Annotated[str, Query(min_length=1, max_length=100)]):
         keywords = keywords.strip()
+        context = audit_context.get()
+        if context is not None:
+            context["parameters"] = {"keywords": keywords}
         if not keywords:
             raise HTTPException(422, "请输入要搜索的地点。")
         try:
@@ -51,8 +55,15 @@ def create_router(require_user: Callable) -> APIRouter:
 
     @router.post("/route-planning/routes")
     async def routes(payload: RoutesRequest):
+        context = audit_context.get()
+        if context is not None:
+            context["parameters"] = payload.model_dump()
         try:
-            return await plan_route(get_settings().AMAP_API_KEY, payload.mode, payload.origin_id, payload.destination_id)
+            result = await plan_route(get_settings().AMAP_API_KEY, payload.mode, payload.origin_id, payload.destination_id)
+            if context is not None:
+                context["output"] = {key: result[key] for key in ("origin", "destination", "mode") if key in result}
+                context["output"]["route_count"] = len(result.get("routes", []))
+            return result
         except AmapError as error:
             raise HTTPException(error.status, str(error)) from None
 

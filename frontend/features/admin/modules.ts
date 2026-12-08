@@ -53,7 +53,7 @@ export const adminModules = {
   },
   audit: {
     title: "审计日志",
-    description: "按操作者、事件和结果查找审计日志，查看变更差异与错误详情。",
+    description: "追踪全平台系统操作，按时间、操作者和模块查找执行结果与变更记录。",
     icon: ScrollText,
   },
 };

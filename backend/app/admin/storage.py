@@ -11,6 +11,7 @@ from fastapi import HTTPException
 from psycopg.types.json import Jsonb
 
 from backend.app.db.database import get_connection
+from backend.app.core.operation_audit import ACTION_LABELS, audit_context
 
 
 def initialize_schema():
@@ -71,15 +72,28 @@ def resource_list(resource_type):
 
 def audit(conn, actor_id, action, target_type, target_id, *, before=None, after=None,
           category="configuration", result="success", details=None, summary=""):
-    details = {**(details or {}), "category": category, "before_data": before, "after_data": after}
-    conn.execute("""INSERT INTO operation_log
+    context = audit_context.get() or {}
+    # HTTP 操作以实际发起人为准，避免管理员代办审批时被记成订单所有者。
+    actor_id = context.get("actor_id", actor_id)
+    metadata = {key: context[key] for key in ("method", "path", "client_ip") if key in context}
+    if actor_id == context.get("actor_id") and context.get("actor_name"):
+        metadata["actor_name"] = context["actor_name"]
+    details = {**metadata, **(details or {}), "category": category, "before_data": before, "after_data": after}
+    if actor_id is not None and not details.get("actor_name"):
+        actor = conn.execute("SELECT username FROM users WHERE id=%s", (actor_id,)).fetchone()
+        if actor:
+            details["actor_name"] = actor["username"] if isinstance(actor, dict) else actor[0]
+    title = summary or ACTION_LABELS.get(action, action)
+    row = conn.execute("""INSERT INTO operation_log
         (actor_id,session_id,log_type,title,content,action,target_type,target_id,result,details,request_id)
-        VALUES (%s,%s,'audit',%s,%s,%s,%s,%s,%s,%s,%s)""",
-        (actor_id, details.get("session_id"), (summary or action)[:200], summary, action, target_type, str(target_id), result,
-         Jsonb(redact(json.loads(json.dumps(details, default=str)))), uuid.uuid4().hex))
+        VALUES (%s,%s,'audit',%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+        (actor_id, details.get("session_id"), title[:200], summary, action, target_type, str(target_id), result,
+         Jsonb(redact(json.loads(json.dumps(details, default=str)))), context.get("request_id") or uuid.uuid4().hex)).fetchone()
+    if context:
+        context["event_ids"].append(row["id"] if isinstance(row, dict) else row[0])
 
 
-def save_resource(resource_type, data, actor_id=None, resource_id=None, *, seed=False):
+def save_resource(resource_type, data, actor_id=None, resource_id=None, *, seed=False, audit_action=None, audit_result="success"):
     resource_id = resource_id or data.get("id") or uuid.uuid4().hex
     with get_connection(rows_as_dict=True) as conn:
         conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"{resource_type}:{resource_id}",))
@@ -112,7 +126,8 @@ def save_resource(resource_type, data, actor_id=None, resource_id=None, *, seed=
                      (resource_id, resource_type, Jsonb(merged), encrypted))
         after = get_resource(resource_type, resource_id, conn=conn)
         if not seed:
-            audit(conn, actor_id, "update" if existing else "create", resource_type, resource_id, before=before, after=after)
+            audit(conn, actor_id, audit_action or ("update" if existing else "create"), resource_type, resource_id,
+                  before=before, after=after, result=audit_result)
         return after
 
 
